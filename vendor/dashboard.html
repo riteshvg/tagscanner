@@ -494,11 +494,20 @@
 
     <!-- Stat cards -->
     <div class="section-title"><i class="fas fa-bolt" style="margin-right:5px"></i>Usage Overview</div>
+    <div style="margin-bottom:16px;font-size:12px">
+      <p>Application-wide records. Feature navigation/export events in Adobe Analytics are not included.</p>
+      <label><input type="checkbox" id="excludeAdmin" /> Exclude signed-in administrator activity</label>
+      <label style="margin-left:12px">Period
+        <select id="usagePeriod"><option value="0">All retained records</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
+      </label>
+      <button id="refreshDashboard" style="margin-left:12px">Refresh</button>
+      <p id="usageReconciliation" style="margin-top:10px">Loading complete activity…</p>
+    </div>
     <div class="stats-grid">
       <div class="stat-card stat-total">
-        <div class="stat-label">Total Queries</div>
+        <div class="stat-label">Total Records</div>
         <div class="stat-value" id="statTotal">—</div>
-        <div class="stat-sub">last 50 recorded</div>
+        <div class="stat-sub">visits + AI requests + other</div>
       </div>
       <div class="stat-card stat-scan">
         <div class="stat-label"><i class="fas fa-search" style="margin-right:3px"></i>Scans</div>
@@ -513,7 +522,7 @@
       <div class="stat-card stat-feedback">
         <div class="stat-label"><i class="fas fa-star" style="margin-right:3px"></i>Feedback Rate</div>
         <div class="stat-value" id="statFeedback">—</div>
-        <div class="stat-sub">of queries rated</div>
+        <div class="stat-sub">of AI requests rated</div>
       </div>
       <div class="stat-card stat-tokens">
         <div class="stat-label"><i class="fas fa-coins" style="margin-right:3px"></i>Tokens Used</div>
@@ -527,13 +536,13 @@
     <div class="charts-row">
       <div class="chart-card">
         <div class="chart-card-title">
-          <i class="fas fa-calendar-alt" style="margin-right:5px"></i>Queries — Last 7 Days
+          <i class="fas fa-calendar-alt" style="margin-right:5px"></i>Activity Records — Last 7 Days
         </div>
         <div class="chart-wrap"><canvas id="barChart"></canvas></div>
       </div>
       <div class="chart-card">
         <div class="chart-card-title">
-          <i class="fas fa-chart-pie" style="margin-right:5px"></i>Scan vs Explain
+          <i class="fas fa-chart-pie" style="margin-right:5px"></i>Recorded Activity by Type
         </div>
         <div class="chart-wrap"><canvas id="doughnutChart"></canvas></div>
       </div>
@@ -546,10 +555,10 @@
         <div class="cost-item cost-total">
           <div class="cost-label">Total Estimated</div>
           <div class="cost-value" id="costTotal">—</div>
-          <div class="cost-sub">last 50 queries</div>
+          <div class="cost-sub">selected period and administrator filter</div>
         </div>
         <div class="cost-item">
-          <div class="cost-label">Avg per Query</div>
+          <div class="cost-label">Avg per AI Request</div>
           <div class="cost-value" id="costAvg">—</div>
           <div class="cost-sub">blended</div>
         </div>
@@ -566,7 +575,7 @@
       </div>
       <div class="cost-note">
         <i class="fas fa-info-circle"></i>
-        Estimates based on Claude 3.5 Haiku on AWS Bedrock · $0.80 / 1M input tokens · $4.00 / 1M output tokens
+        <span id="costCoverage">Recorded token costs and explicitly marked historical estimates; not an AWS billing report.</span>
       </div>
     </div>
 
@@ -590,7 +599,7 @@
         </div>
         <div class="ai-cost-row">
           <div class="ai-cost-info">
-            <span class="ai-cost-label">Today's cost</span>
+            <span class="ai-cost-label">Today's cost (UTC, all users)</span>
             <span class="ai-cost-value" id="aiTodayCost">—</span>
           </div>
           <div class="ai-cost-info">
@@ -621,12 +630,15 @@
     </div>
 
     <!-- Recent activity -->
-    <div class="section-title"><i class="fas fa-history" style="margin-right:5px"></i>Recent Activity</div>
+    <div class="section-title"><i class="fas fa-history" style="margin-right:5px"></i>Activity History</div>
     <div id="activityList" class="activity-list"></div>
+    <div style="display:flex;gap:12px;margin-top:12px">
+      <button id="activityPrev">Previous</button><span id="activityPageInfo"></span><button id="activityNext">Next</button>
+    </div>
 
     <!-- Users table -->
     <div class="section-title" style="margin-top:24px">
-      <i class="fas fa-users" style="margin-right:5px"></i>All Users
+      <i class="fas fa-users" style="margin-right:5px"></i>All Identities (all retained activity)
       <span id="userCount" style="font-size:10px;font-weight:400;color:#9ca3af;margin-left:6px"></span>
     </div>
     <div class="users-card">
@@ -682,6 +694,7 @@
 
   <script src="auth.js"></script>
   <script src="chart.js/Chart.bundle.min.js"></script>
+  <script src="dashboard-data.js"></script>
   <script src="dashboard.js"></script>
 </body>
 </html>

@@ -4,9 +4,8 @@
   var TS_PROXY_URL  = 'https://ihn2pz2dbcktbxvn36g6pfptda0jfnri.lambda-url.us-east-1.on.aws/';
   var COMPANY_KEY   = 'tagscanner_dashboard_company';
 
-  // AWS Bedrock on-demand pricing — Claude 3.5 Haiku
-  var COST_INPUT_PER_TOKEN  = 0.80 / 1e6;   // $0.80 per 1M input tokens
-  var COST_OUTPUT_PER_TOKEN = 4.00 / 1e6;   // $4.00 per 1M output tokens
+  var dashboardData = window.TagScannerDashboardData;
+  var activityData = null;
 
   var barChartInstance      = null;
   var doughnutChartInstance = null;
@@ -58,7 +57,11 @@
       body:    JSON.stringify(body)
     });
     var data = await res.json().catch(function () { return { error: 'Invalid response' }; });
-    if (!res.ok) throw new Error(data.error || 'Request failed (' + res.status + ')');
+    if (!res.ok) {
+      var error = new Error(data.error || 'Request failed (' + res.status + ')');
+      error.status = res.status;
+      throw error;
+    }
     return data;
   }
 
@@ -168,25 +171,7 @@
   // ── Stats ─────────────────────────────────────────────────────────────────
 
   function computeStats(items) {
-    var totalScans = 0, totalExplains = 0, feedbackCount = 0;
-    var inAll = 0, outAll = 0, inScan = 0, outScan = 0, inExplain = 0, outExplain = 0;
-
-    items.forEach(function (q) {
-      var ti = (q.tokens && q.tokens.input)  || 0;
-      var to = (q.tokens && q.tokens.output) || 0;
-      if (q.feedback) feedbackCount++;
-      inAll  += ti; outAll += to;
-      if (q.type === 'scan')    { totalScans++;    inScan    += ti; outScan    += to; }
-      if (q.type === 'explain') { totalExplains++; inExplain += ti; outExplain += to; }
-    });
-
-    return {
-      total: items.length, totalScans: totalScans, totalExplains: totalExplains,
-      feedbackPct: items.length > 0 ? Math.round((feedbackCount / items.length) * 100) : 0,
-      totalInput: inAll, totalOutput: outAll, totalTokens: inAll + outAll,
-      scanInput: inScan, scanOutput: outScan,
-      explainInput: inExplain, explainOutput: outExplain
-    };
+    return dashboardData.computeStats(items, activityData && activityData.pricing);
   }
 
   function renderStats(stats) {
@@ -202,10 +187,8 @@
   // ── Cost ──────────────────────────────────────────────────────────────────
 
   function renderCost(stats) {
-    var totalCost   = stats.totalInput   * COST_INPUT_PER_TOKEN  + stats.totalOutput   * COST_OUTPUT_PER_TOKEN;
-    var scanCost    = stats.scanInput    * COST_INPUT_PER_TOKEN  + stats.scanOutput    * COST_OUTPUT_PER_TOKEN;
-    var explainCost = stats.explainInput * COST_INPUT_PER_TOKEN  + stats.explainOutput * COST_OUTPUT_PER_TOKEN;
-    var avgCost     = stats.total > 0 ? totalCost / stats.total : 0;
+    var totalCost = stats.costTotal, scanCost = stats.costScan, explainCost = stats.costExplain;
+    var avgCost = stats.totalAI > 0 ? totalCost / stats.totalAI : 0;
 
     document.getElementById('costTotal').textContent   = formatCost(totalCost);
     document.getElementById('costAvg').textContent     = formatCost(avgCost);
@@ -260,7 +243,7 @@
       data: {
         labels: bucketed.labels,
         datasets: [{
-          label: 'Queries', data: bucketed.data,
+          label: 'Activity records', data: bucketed.data,
           backgroundColor: 'rgba(78,115,223,0.45)', borderColor: 'rgba(78,115,223,1)', borderWidth: 1
         }]
       },
@@ -272,7 +255,7 @@
         },
         tooltips: {
           mode: 'index', intersect: false,
-          callbacks: { label: function (item) { return item.yLabel + ' ' + (item.yLabel === 1 ? 'query' : 'queries'); } }
+          callbacks: { label: function (item) { return item.yLabel + ' ' + (item.yLabel === 1 ? 'record' : 'records'); } }
         }
       }
     });
@@ -282,15 +265,15 @@
 
   function renderDoughnutChart(stats) {
     var ctx     = document.getElementById('doughnutChart').getContext('2d');
-    var hasData = (stats.totalScans + stats.totalExplains) > 0;
+    var hasData = stats.total > 0, breakdown = dashboardData.breakdown(stats);
     if (doughnutChartInstance) { doughnutChartInstance.destroy(); doughnutChartInstance = null; }
     doughnutChartInstance = new Chart(ctx, {
       type: 'doughnut',
       data: {
-        labels:   hasData ? ['Scans', 'Explains'] : ['No data'],
+        labels:   hasData ? breakdown.labels : ['No data'],
         datasets: [{
-          data:            hasData ? [stats.totalScans, stats.totalExplains] : [1],
-          backgroundColor: hasData ? ['#4e73df', '#1cc88a'] : ['#e5e7eb'],
+          data:            hasData ? breakdown.counts : [1],
+          backgroundColor: hasData ? breakdown.colors : ['#e5e7eb'],
           borderWidth: hasData ? 2 : 0, borderColor: '#fff'
         }]
       },
@@ -313,9 +296,22 @@
 
   // ── Recent activity ───────────────────────────────────────────────────────
 
+  var activityItems = [], activityPage = 0;
   function renderActivity(items) {
+    activityItems = items;
+    activityPage = 0;
+    renderActivityPage();
+  }
+
+  function renderActivityPage() {
     var container = document.getElementById('activityList');
-    var recent    = items.slice(0, 5);
+    var start = activityPage * 50;
+    var recent = activityItems.slice(start, start + 50);
+    document.getElementById('activityPrev').disabled = activityPage === 0;
+    document.getElementById('activityNext').disabled = start + 50 >= activityItems.length;
+    document.getElementById('activityPageInfo').textContent = activityItems.length
+      ? (start + 1) + '–' + Math.min(start + 50, activityItems.length) + ' of ' + activityItems.length + ' records'
+      : '0 records';
     if (!recent.length) {
       container.innerHTML =
         '<div class="empty-state"><i class="fas fa-history"></i>' +
@@ -324,7 +320,7 @@
     }
     container.innerHTML = recent.map(function (q) {
       var bc  = q.type === 'scan' ? 'badge-scan' : 'badge-explain';
-      var bl  = q.type === 'scan' ? 'Scan'       : 'Explain';
+      var bl  = dashboardData.typeLabel(q.type);
       var dc  = q.feedback === 'positive' ? 'positive' : q.feedback === 'negative' ? 'negative' : 'none';
       var dt  = q.feedback === 'positive' ? 'Positive feedback'
               : q.feedback === 'negative' ? 'Negative feedback' : 'No feedback yet';
@@ -336,6 +332,12 @@
         '</div>';
     }).join('');
   }
+  document.getElementById('activityPrev').addEventListener('click',function () {
+    if(activityPage > 0) { activityPage--; renderActivityPage(); }
+  });
+  document.getElementById('activityNext').addEventListener('click',function () {
+    if(!this.disabled) { activityPage++; renderActivityPage(); }
+  });
 
   // ── Users table ───────────────────────────────────────────────────────────
 
@@ -347,7 +349,10 @@
     var wrap = document.getElementById('usersTableWrap');
     try {
       var data  = await callLambda({ type: 'users', sessionToken: session.sessionToken });
-      usersAllData = data.users || [];
+      usersAllData = (data.users || []).filter(function (u) {
+        return !document.getElementById('excludeAdmin').checked ||
+          (u.email || '').toLowerCase() !== (activityData ? activityData.adminEmail : '');
+      });
       document.getElementById('userCount').textContent = usersAllData.length + ' registered';
       usersCurrentPage = 0;
       renderUsersPage();
@@ -408,7 +413,7 @@
       // Activity badges
       var activityHtml = s.totalQueries
         ? '<span style="font-size:11px;font-weight:600;color:#1f2937">' + s.totalQueries + '</span>' +
-          '<span style="font-size:10px;color:#9ca3af;margin-left:4px">(' + (s.totalScans || 0) + ' scans · ' + (s.totalExplains || 0) + ' explains)</span>'
+          '<span style="font-size:10px;color:#9ca3af;margin-left:4px">(' + (s.totalScans || 0) + ' scans · ' + (s.totalExplains || 0) + ' explains · ' + (s.totalChats || 0) + ' chats · ' + (s.totalVisits || 0) + ' visits · ' + (s.totalOther || 0) + ' other)</span>'
         : '<span style="font-size:11px;color:#d1d5db">—</span>';
 
       // Properties list — show up to 2, rest in tooltip
@@ -552,8 +557,8 @@
     var wrap    = document.getElementById('feedbackTableWrap');
     var countEl = document.getElementById('feedbackCount');
     try {
-      var data  = await callLambda({ type: 'getFeedback', sessionToken: session.sessionToken });
-      var items = data.items || [];
+      var data = await dashboardData.loadPages(callLambda,{ type: 'getFeedback', sessionToken: session.sessionToken });
+      var items = filteredItems(data.items);
 
       if (countEl) countEl.textContent = items.length + ' entr' + (items.length === 1 ? 'y' : 'ies');
 
@@ -748,18 +753,32 @@
 
   // ── Zero-state ────────────────────────────────────────────────────────────
 
-  function renderZeroState() {
-    var zero = { total: 0, totalScans: 0, totalExplains: 0, feedbackPct: 0,
-                 totalInput: 0, totalOutput: 0, totalTokens: 0,
-                 scanInput: 0, scanOutput: 0, explainInput: 0, explainOutput: 0 };
-    renderStats(zero);
-    renderBarChart([]);
-    renderDoughnutChart(zero);
-    renderCost(zero);
-    renderActivity([]);
+  // ── Main init ─────────────────────────────────────────────────────────────
+
+  function filteredItems(items) {
+    return dashboardData.filterItems(items,document.getElementById('excludeAdmin').checked,
+      activityData ? activityData.adminEmail : '',Number(document.getElementById('usagePeriod').value));
   }
 
-  // ── Main init ─────────────────────────────────────────────────────────────
+  function renderOverview() {
+    if (!activityData) return;
+    ['barChart', 'doughnutChart'].forEach(function(id){document.getElementById(id).style.display='';});
+    var items = filteredItems(activityData.items), stats = computeStats(items);
+    renderStats(stats); renderBarChart(items); renderDoughnutChart(stats);
+    renderCost(stats); renderActivity(items); dashboardData.renderSummary(stats);
+  }
+
+  document.getElementById('excludeAdmin').addEventListener('change',function () {
+    renderOverview();
+    var session=window.TagScannerAuth.getSession();
+    if(session) { fetchAndRenderUsers(session); fetchAndRenderFeedback(session); }
+  });
+  document.getElementById('usagePeriod').addEventListener('change',function () {
+    renderOverview();
+    var session=window.TagScannerAuth.getSession();
+    if(session) fetchAndRenderFeedback(session);
+  });
+  document.getElementById('refreshDashboard').addEventListener('click',init);
 
   async function init() {
     showState('loading');
@@ -771,29 +790,27 @@
     try {
       await callLambda({ type: 'config', sessionToken: session.sessionToken });
     } catch (err) {
-      showState('restricted');
+      if (err.status === 401) { showState('login'); return; }
+      if (err.status === 403) { showState('restricted'); return; }
+      showState('dashboard'); showError('Could not read administrator configuration: ' + err.message);
+      dashboardData.showUnavailable();
       return;
     }
 
     try {
-      var data  = await callLambda({ type: 'history', sessionToken: session.sessionToken, limit: 50 });
-      var items = data.items || [];
-      var stats = computeStats(items);
-
-      renderProfile(session, data.user);
-      renderStats(stats);
-      renderBarChart(items);
-      renderDoughnutChart(stats);
-      renderCost(stats);
-      renderActivity(items);
+      activityData = await dashboardData.loadPages(callLambda,{ type: 'adminActivity', sessionToken: session.sessionToken });
+      document.getElementById('errorBanner').style.display = 'none';
+      renderProfile(session, null);
+      renderOverview();
       showState('dashboard');
       fetchAndRenderUsers(session);
       fetchAndRenderAIControl(session);
       fetchAndRenderFeedback(session);
 
     } catch (err) {
+      activityData = null;
       renderProfile(session, null);
-      renderZeroState();
+      dashboardData.showUnavailable();
       showError('Could not load dashboard data: ' + (err.message || 'Unknown error') + '. Try reloading.');
       showState('dashboard');
       fetchAndRenderUsers(session);

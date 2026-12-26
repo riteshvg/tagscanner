@@ -30,6 +30,7 @@ TagScanner reads your active Adobe Tags container directly from the page and sur
 ### Export & Documentation
 - **PDF Export** — download a complete implementation summary as a PDF
 - **CSV Export** — export component details for use in spreadsheets or reports
+- **Full Excel Report** — preserves complete custom code and settings for rules, data elements, and extensions, without preview truncation. Excel cells support up to 32,767 characters; larger values cause an explicit export error instead of being shortened. Use the Rules CSV export for rule settings beyond that limit (spreadsheet applications may still impose their own limits when opening CSV files).
 - **Clipboard Copy** — copy any table directly for use in presentations or documentation
 
 ### Developer Tools
@@ -40,6 +41,15 @@ TagScanner reads your active Adobe Tags container directly from the page and sur
 ### User Experience
 - **Interactive Tours** — built-in guided tour for first-time users
 - **Table Sorting** — click any column header to sort
+
+### Administrator Dashboard
+Both `tagscanner-dashboard.html` and the extension's Activity Dashboard show application-wide DynamoDB activity, following all query pages rather than just the administrator's latest 50 records. The standalone page must be served with `vendor/dashboard-data.js`. Deploy `lambda/index.js` together with the dashboard updates; the new `adminActivity` endpoint uses the existing administrator authorization and DynamoDB Scan permission.
+
+Totals reconcile visits, scans, explains, chats, and other recorded types. All retained records and administrator activity are included by default; period and signed-in-administrator filters apply to Overview, cost, activity and feedback, plus Questions on the standalone dashboard. Users show all-retained activity and distinguish anonymous devices from registered accounts; identity counts are not unique-person counts. The administrator filter matches the stored email and cannot identify unattributed anonymous testing.
+
+Costs use per-record model/token cost metadata for new AI records; older records are explicitly estimated using current server rates, not historical billing rates. Today's cost is an application-wide UTC counter, independent of display filters. Cached scan/explain requests reaching Lambda are now logged with zero invocation tokens, but historical cache hits and client-only results cannot be reconstructed. Feature navigation and export events remain in Adobe Analytics, not the DynamoDB activity table. A complete scan is not a transactional snapshot; ongoing writes can cause small differences when comparing independently loaded views.
+
+Maintenance purges **all records** in each explicitly selected table, not only test records. Unprocessed DynamoDB deletes are retried, and incomplete operations are reported without claiming that no data changed.
 
 ---
 

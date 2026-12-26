@@ -22,7 +22,8 @@
  *   tagscanner_feedback      — PK: feedbackId (String)
  *
  * Environment variables:
- *   BEDROCK_MODEL_ID  (default: amazon.nova-lite-v1:0)
+ *   BEDROCK_MODEL_ID  (default: global.anthropic.claude-3-5-haiku-20241022-v1:0)
+ *   BEDROCK_SCAN_MODEL_ID (default: global.anthropic.claude-sonnet-4-6)
  *   BEDROCK_REGION    (default: us-east-1)
  *   USERS_TABLE       (default: tagscanner_users)
  *   SESSIONS_TABLE    (default: tagscanner_sessions)
@@ -63,7 +64,8 @@ const nodeCrypto = require('node:crypto');
 const SNS_TOPIC_ARN = (process.env.SNS_TOPIC_ARN || '').trim();
 const ALERT_PCT = 0.75; // send alert when daily cost crosses this fraction of the limit
 
-const MODEL_ID = process.env.BEDROCK_MODEL_ID || 'amazon.nova-lite-v1:0';
+const MODEL_ID =
+  process.env.BEDROCK_MODEL_ID || 'global.anthropic.claude-3-5-haiku-20241022-v1:0';
 const CHAT_PROMPT_VERSION = 'v22';
 const ENABLE_LOCAL_RESOLUTION =
   (process.env.ENABLE_LOCAL_RESOLUTION || 'true').toLowerCase() === 'true';
@@ -84,6 +86,18 @@ const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
 
 const MAX_TOKENS_EXPLAIN = 1000;
 const MAX_TOKENS_CHAT = 2500;
+
+function friendlyModelName(modelId) {
+  const id = (modelId || '').toLowerCase();
+  if (id.includes('claude-3-5-haiku') || id.includes('claude-3.5-haiku')) return 'Claude 3.5 Haiku';
+  if (id.includes('claude-3-haiku')) return 'Claude 3 Haiku';
+  if (id.includes('claude-sonnet-4-6') || id.includes('sonnet-4-6')) return 'Claude Sonnet 4.6';
+  if (id.includes('claude-3-5-sonnet') || id.includes('claude-3.5-sonnet')) return 'Claude 3.5 Sonnet';
+  if (id.includes('sonnet')) return 'Claude Sonnet';
+  if (id.includes('nova-lite')) return 'Amazon Nova Lite';
+  if (id.includes('nova-pro')) return 'Amazon Nova Pro';
+  return modelId;
+}
 
 function computeScanTokens(payload) {
   const rules = (payload && payload.rules && payload.rules.total) || 0;
@@ -130,9 +144,9 @@ const COST_OUTPUT_PER_TOKEN = isNovaModel ? 0.24 / 1e6 : 5.0 / 1e6;
 // Claude Haiku 3.5:  $1.00/M input,  $5.00/M output
 // Claude Sonnet 4.6: $3.00/M input, $15.00/M output (scan only)
 
-// Anthropic API Claude Sonnet 4.6 pricing (scan only)
-const ANTHROPIC_API_KEY = (process.env.ANTHROPIC_API_KEY || '').trim();
-const SCAN_MODEL_ID = 'claude-sonnet-4-6';
+// Bedrock Claude Sonnet 4.6 pricing (scan only)
+const SCAN_MODEL_ID =
+  process.env.BEDROCK_SCAN_MODEL_ID || 'global.anthropic.claude-sonnet-4-6';
 const COST_SCAN_INPUT_PER_TOKEN = 3.0 / 1e6; // $3.00 per 1M input tokens
 const COST_SCAN_OUTPUT_PER_TOKEN = 15.0 / 1e6; // $15.00 per 1M output tokens
 
@@ -216,7 +230,7 @@ async function getUserChatLimitOverride(userId) {
 
 // ── AI kill-switch helpers ────────────────────────────────────────────────────
 
-async function getAIConfig() {
+async function getAIConfig(strict = false) {
   try {
     const result = await ddb.send(
       new GetCommand({ TableName: CONFIG_TABLE, Key: { pk: 'global' } }),
@@ -242,6 +256,7 @@ async function getAIConfig() {
     };
   } catch (err) {
     console.error('getAIConfig error:', err.message);
+    if (strict) throw err;
     return {
       ai_enabled: true,
       disabled_reason: '',
@@ -251,7 +266,7 @@ async function getAIConfig() {
   }
 }
 
-async function getTodayCost() {
+async function getTodayCost(strict = false) {
   const windowKey = new Date().toISOString().slice(0, 10);
   try {
     const result = await ddb.send(
@@ -265,6 +280,7 @@ async function getTodayCost() {
       : 0;
   } catch (err) {
     console.error('getTodayCost error:', err.message);
+    if (strict) throw err;
     return 0;
   }
 }
@@ -916,6 +932,7 @@ async function handleChat(body, session, identity, aiConfig, todayCost) {
         propertyKey,
         siteUrl,
         clientId,
+        true,
       );
       return resp(200, {
         answer: cached.answer,
@@ -1015,8 +1032,9 @@ async function handleChat(body, session, identity, aiConfig, todayCost) {
   });
 }
 
-async function invokeClaude(systemPrompt, userMessage, maxTokens) {
-  const isNova = MODEL_ID.includes('amazon.nova');
+async function invokeClaude(systemPrompt, userMessage, maxTokens, modelId) {
+  const targetModelId = modelId || MODEL_ID;
+  const isNova = targetModelId.includes('amazon.nova');
   let bodyObj;
 
   if (isNova) {
@@ -1036,7 +1054,7 @@ async function invokeClaude(systemPrompt, userMessage, maxTokens) {
   }
 
   const cmd = new InvokeModelCommand({
-    modelId: MODEL_ID,
+    modelId: targetModelId,
     contentType: 'application/json',
     accept: 'application/json',
     body: Buffer.from(JSON.stringify(bodyObj)),
@@ -1062,41 +1080,6 @@ async function invokeClaude(systemPrompt, userMessage, maxTokens) {
     outputTokens: isNova
       ? (data.usage && data.usage.outputTokens) || 0
       : (data.usage && data.usage.output_tokens) || 0,
-  };
-}
-
-async function invokeAnthropicDirect(systemPrompt, userMessage, maxTokens) {
-  if (!ANTHROPIC_API_KEY)
-    throw new Error('ANTHROPIC_API_KEY is not configured.');
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'x-api-key': ANTHROPIC_API_KEY,
-      'anthropic-version': '2023-06-01',
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: SCAN_MODEL_ID,
-      max_tokens: maxTokens,
-      temperature: 0.3,
-      system: systemPrompt,
-      messages: [{ role: 'user', content: userMessage }],
-    }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(
-      'Anthropic API error ' +
-        res.status +
-        ': ' +
-        ((err.error && err.error.message) || res.statusText),
-    );
-  }
-  const data = await res.json();
-  return {
-    text: (data.content && data.content[0] && data.content[0].text) || '',
-    inputTokens: (data.usage && data.usage.input_tokens) || 0,
-    outputTokens: (data.usage && data.usage.output_tokens) || 0,
   };
 }
 
@@ -1147,6 +1130,7 @@ async function logQuery(
   propertyKey,
   siteUrl,
   clientId,
+  fromCache = false,
 ) {
   const queryId = new Date().toISOString() + '#' + randomId(8);
   let siteHostname = '';
@@ -1169,6 +1153,12 @@ async function logQuery(
           siteHostname: siteHostname,
           requestSummary,
           tokens: tokens || {},
+          fromCache,
+          modelId: type === 'scan' ? SCAN_MODEL_ID : MODEL_ID,
+          costUsd: ((tokens && tokens.input) || 0) *
+            (type === 'scan' ? COST_SCAN_INPUT_PER_TOKEN : COST_INPUT_PER_TOKEN) +
+            ((tokens && tokens.output) || 0) *
+            (type === 'scan' ? COST_SCAN_OUTPUT_PER_TOKEN : COST_OUTPUT_PER_TOKEN),
           resultJson: resultJson || null,
           hasResult: resultJson ? true : false,
           feedback: null,
@@ -1627,6 +1617,23 @@ async function handleGeneralFeedback(body, sourceIp) {
 
 // ── Get all general feedback (admin only) ─────────────────────────────────────
 
+async function scanAll(params) {
+  const items = [];
+  let lastKey;
+  do {
+    const page = await ddb.send(new ScanCommand({
+      ...params, ExclusiveStartKey: lastKey,
+    }));
+    items.push(...(page.Items || []));
+    lastKey = page.LastEvaluatedKey;
+  } while (lastKey);
+  return items;
+}
+
+function adminPageLimit(limit) {
+  return Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 100;
+}
+
 async function handleGetFeedback(body) {
   const { sessionToken } = body;
   const session = await getSession(sessionToken);
@@ -1636,20 +1643,26 @@ async function handleGetFeedback(body) {
     return resp(403, { error: 'Admin access required.' });
 
   try {
-    const result = await ddb.send(
-      new ScanCommand({ TableName: FEEDBACK_TABLE }),
-    );
+    const legacy = body.limit === undefined && body.lastKey === undefined;
+    const params = {
+      TableName: FEEDBACK_TABLE,
+      Limit: legacy ? undefined : adminPageLimit(body.limit),
+    };
+    if (body.lastKey) params.ExclusiveStartKey = body.lastKey;
+    const result = legacy
+      ? { Items: await scanAll(params) }
+      : await ddb.send(new ScanCommand(params));
     const items = (result.Items || []).sort((a, b) =>
       (b.submittedAt || '').localeCompare(a.submittedAt || ''),
     );
-    return resp(200, { items });
+    return resp(200, { items, lastKey: result.LastEvaluatedKey || null });
   } catch (err) {
     console.error('handleGetFeedback error:', err.message);
     return resp(500, { error: err.message || 'Could not fetch feedback.' });
   }
 }
 
-// ── Admin: all chat questions across all users ────────────────────────────────
+// ── Admin: paginated application-wide activity and chat questions ─────────────
 
 async function handleAdminQueries(body) {
   const { sessionToken } = body;
@@ -1659,20 +1672,42 @@ async function handleAdminQueries(body) {
     return resp(403, { error: 'Admin access required.' });
 
   try {
-    const result = await ddb.send(
-      new ScanCommand({
+    const legacy = body.type === 'adminQueries' &&
+      body.limit === undefined && body.lastKey === undefined;
+    const params = {
         TableName: QUERIES_TABLE,
-        FilterExpression: '#t = :chat',
+        Limit: legacy ? undefined : adminPageLimit(body.limit),
         ExpressionAttributeNames: { '#t': 'type' },
-        ExpressionAttributeValues: { ':chat': 'chat' },
         ProjectionExpression:
-          'userId, queryId, email, userName, requestSummary, resultJson, feedback, feedbackText, createdAt, tokens, propertyKey',
-      }),
-    );
+          'userId, queryId, #t, email, userName, clientId, siteHostname, requestSummary, feedback, feedbackText, createdAt, tokens, propertyKey, fromCache, modelId, costUsd',
+    };
+    if (body.lastKey) params.ExclusiveStartKey = body.lastKey;
+    if (body.type === 'adminQueries') {
+      if (!legacy) {
+        params.FilterExpression = '#t = :chat';
+        params.ExpressionAttributeValues = { ':chat': 'chat' };
+      }
+      params.ProjectionExpression += ', resultJson';
+    }
+    const result = legacy
+      ? { Items: await scanAll(params) }
+      : await ddb.send(new ScanCommand(params));
     const items = (result.Items || []).sort((a, b) =>
       (b.createdAt || '').localeCompare(a.createdAt || ''),
     );
-    return resp(200, { items });
+    return resp(200, {
+      items,
+      lastKey: result.LastEvaluatedKey || null,
+      adminEmail: ADMIN_EMAIL,
+      pricing: {
+        modelId: MODEL_ID,
+        input: COST_INPUT_PER_TOKEN,
+        output: COST_OUTPUT_PER_TOKEN,
+        scanModelId: SCAN_MODEL_ID,
+        scanInput: COST_SCAN_INPUT_PER_TOKEN,
+        scanOutput: COST_SCAN_OUTPUT_PER_TOKEN,
+      },
+    });
   } catch (err) {
     console.error('handleAdminQueries error:', err.message);
     return resp(500, { error: err.message || 'Could not fetch questions.' });
@@ -1691,26 +1726,26 @@ async function handleUsers(body) {
 
   try {
     // Fetch users and queries in parallel
-    const [usersResult, queriesResult] = await Promise.all([
-      ddb.send(new ScanCommand({ TableName: USERS_TABLE })),
-      ddb.send(
-        new ScanCommand({
+    const [userItems, queryItems] = await Promise.all([
+      scanAll({ TableName: USERS_TABLE }),
+      scanAll({
           TableName: QUERIES_TABLE,
           ProjectionExpression:
-            'userId, #t, requestSummary, createdAt, tokens, siteHostname, clientId, userName',
+            'userId, #t, requestSummary, propertyKey, createdAt, tokens, siteHostname, clientId, userName, email',
           ExpressionAttributeNames: { '#t': 'type' },
-        }),
-      ),
+      }),
     ]);
 
     // Aggregate per-user stats from queries
     const statsMap = {};
-    for (const q of queriesResult.Items || []) {
+    for (const q of queryItems) {
       if (!statsMap[q.userId]) {
         statsMap[q.userId] = {
           totalQueries: 0,
           totalScans: 0,
           totalExplains: 0,
+          totalChats: 0,
+          totalOther: 0,
           totalVisits: 0,
           properties: new Set(),
           sites: new Set(),
@@ -1718,11 +1753,16 @@ async function handleUsers(body) {
           totalInputTokens: 0,
           totalOutputTokens: 0,
           clientId: q.clientId || '',
+          clientIds: new Set(),
           userName: q.userName || '',
+          email: q.email || '',
+          linkedUserIds: [],
         };
       }
       const s = statsMap[q.userId];
       s.totalQueries++;
+      if (q.propertyKey) s.properties.add(q.propertyKey.split('#')[0]);
+      if (q.siteHostname) s.sites.add(q.siteHostname);
       if (q.type === 'visit') {
         s.totalVisits++;
         if (q.siteHostname) s.sites.add(q.siteHostname);
@@ -1735,8 +1775,15 @@ async function handleUsers(body) {
         if (q.siteHostname) s.sites.add(q.siteHostname);
       } else if (q.type === 'explain') {
         s.totalExplains++;
+      } else if (q.type === 'chat') {
+        s.totalChats++;
+      } else {
+        s.totalOther++;
       }
-      if (q.clientId) s.clientId = q.clientId;
+      if (q.clientId) {
+        s.clientId = q.clientId;
+        s.clientIds.add(q.clientId);
+      }
       if (!s.lastActive || q.createdAt > s.lastActive)
         s.lastActive = q.createdAt;
       s.totalInputTokens += (q.tokens && q.tokens.input) || 0;
@@ -1748,9 +1795,11 @@ async function handleUsers(body) {
     // its properties/sites/visits into the real user so the dashboard shows one row.
     const clientIdToUserId = {};
     for (const [uid, s] of Object.entries(statsMap)) {
-      if (!uid.startsWith('anon#') && s.clientId) {
-        clientIdToUserId[s.clientId] = uid;
-      }
+      if (uid.startsWith('anon#')) continue;
+      s.clientIds.forEach((clientId) => {
+        if (!(clientId in clientIdToUserId)) clientIdToUserId[clientId] = uid;
+        else if (clientIdToUserId[clientId] !== uid) clientIdToUserId[clientId] = null;
+      });
     }
     const stitchedAnonIds = new Set();
     for (const [uid, s] of Object.entries(statsMap)) {
@@ -1763,6 +1812,13 @@ async function handleUsers(body) {
         s.sites.forEach((site) => r.sites.add(site));
         r.totalVisits += s.totalVisits;
         r.totalQueries += s.totalQueries;
+        r.totalScans += s.totalScans;
+        r.totalExplains += s.totalExplains;
+        r.totalChats += s.totalChats;
+        r.totalOther += s.totalOther;
+        r.totalInputTokens += s.totalInputTokens;
+        r.totalOutputTokens += s.totalOutputTokens;
+        r.linkedUserIds.push(uid);
         if (s.lastActive && (!r.lastActive || s.lastActive > r.lastActive))
           r.lastActive = s.lastActive;
         stitchedAnonIds.add(uid);
@@ -1770,7 +1826,7 @@ async function handleUsers(body) {
     }
 
     // Merge stats into user records (authenticated users from users table)
-    const users = (usersResult.Items || []).map((u) => {
+    const users = userItems.map((u) => {
       const s = statsMap[u.userId];
       return Object.assign({}, u, {
         emailHash: hashEmailSync(u.email || ''),
@@ -1779,6 +1835,9 @@ async function handleUsers(body) {
               totalQueries: s.totalQueries,
               totalScans: s.totalScans,
               totalExplains: s.totalExplains,
+              totalChats: s.totalChats,
+              totalOther: s.totalOther,
+              linkedUserIds: s.linkedUserIds,
               totalVisits: s.totalVisits || 0,
               properties: Array.from(s.properties),
               sites: Array.from(s.sites),
@@ -1791,36 +1850,39 @@ async function handleUsers(body) {
       });
     });
 
-    // Add anonymous-only rows (anon#<clientId> keys, not in users table)
+    // Preserve activity identities not represented by a registered user.
     const knownUserIds = new Set(
-      (usersResult.Items || []).map((u) => u.userId),
+      userItems.map((u) => u.userId),
     );
     for (const [uid, s] of Object.entries(statsMap)) {
       if (
-        !uid.startsWith('anon#') ||
         knownUserIds.has(uid) ||
         stitchedAnonIds.has(uid)
       )
         continue;
       users.push({
         userId: uid,
-        email: '',
-        name: 'Anonymous',
+        email: s.email,
+        name: uid.startsWith('anon#') ? 'Anonymous' : (s.userName || 'Unregistered'),
+        activityOnly: true,
         picture: '',
-        createdAt: s.lastActive || '',
+        createdAt: null,
         lastLoginAt: null,
         emailHash: '',
         stats: {
           totalQueries: s.totalQueries,
           totalScans: s.totalScans,
           totalExplains: s.totalExplains,
+          totalChats: s.totalChats,
+          totalOther: s.totalOther,
+          linkedUserIds: s.linkedUserIds,
           totalVisits: s.totalVisits || 0,
           properties: Array.from(s.properties),
           sites: Array.from(s.sites),
           lastActive: s.lastActive,
           totalInputTokens: s.totalInputTokens,
           totalOutputTokens: s.totalOutputTokens,
-          clientId: s.clientId || uid.slice(5),
+          clientId: s.clientId || (uid.startsWith('anon#') ? uid.slice(5) : ''),
         },
       });
     }
@@ -1892,8 +1954,8 @@ async function handleConfig(body) {
     return resp(403, { error: 'Admin access required.' });
 
   const [aiConfig, todayCost] = await Promise.all([
-    getAIConfig(),
-    getTodayCost(),
+    getAIConfig(true),
+    getTodayCost(true),
   ]);
   return resp(200, {
     ai_enabled: aiConfig.ai_enabled,
@@ -1901,6 +1963,7 @@ async function handleConfig(body) {
     cost_limit_usd: aiConfig.cost_limit_usd,
     chat_question_limit: aiConfig.chat_question_limit,
     today_cost_usd: todayCost,
+    cost_day_utc: new Date().toISOString().slice(0, 10),
   });
 }
 
@@ -1995,16 +2058,21 @@ async function batchDeleteAll(tableName, pkAttr, skAttr) {
     const items = scanResult.Items || [];
     for (let i = 0; i < items.length; i += 25) {
       const chunk = items.slice(i, i + 25);
-      await ddb.send(
-        new BatchWriteCommand({
-          RequestItems: {
+      let pending = {
             [tableName]: chunk.map((item) => ({
               DeleteRequest: { Key: item },
             })),
-          },
-        }),
-      );
-      deleted += chunk.length;
+      };
+      for (let attempt = 0; pending[tableName] && pending[tableName].length; attempt++) {
+        const count = pending[tableName].length;
+        const result = await ddb.send(new BatchWriteCommand({ RequestItems: pending }));
+        pending = result.UnprocessedItems || {};
+        deleted += count - ((pending[tableName] || []).length);
+        if ((pending[tableName] || []).length) {
+          if (attempt >= 4) throw new Error('Unprocessed deletes remain; ' + deleted + ' deletes confirmed before failure.');
+          await new Promise((resolve) => setTimeout(resolve, 100 * (2 ** attempt)));
+        }
+      }
     }
     lastKey = scanResult.LastEvaluatedKey;
   } while (lastKey);
@@ -2019,7 +2087,6 @@ async function handlePurgeTestData(body) {
   if (session.email.toLowerCase() !== ADMIN_EMAIL)
     return resp(403, { error: 'Admin access required.' });
 
-  // Default: purge all four tables.  Caller can pass tables:[] to pick a subset.
   const ALL = [
     'scan_cache',
     'chat_cache',
@@ -2027,7 +2094,10 @@ async function handlePurgeTestData(body) {
     'rate_limits',
     'queries',
   ];
-  const scope = Array.isArray(tables) && tables.length ? tables : ALL;
+  if (!Array.isArray(tables) || !tables.length || tables.some((table) => !ALL.includes(table))) {
+    return resp(400, { error: 'Select one or more valid tables explicitly. All records in those tables will be deleted.' });
+  }
+  const scope = tables;
 
   const results = {};
 
@@ -2087,7 +2157,10 @@ async function handlePurgeTestData(body) {
       results,
     }),
   );
-  return resp(200, { ok: true, purgedAt: ts, deletedCounts: results });
+  return resp(200, {
+    ok: Object.values(results).every((value) => typeof value === 'number'),
+    purgedAt: ts, deletedCounts: results,
+  });
 }
 
 // ── Handler ───────────────────────────────────────────────────────────────────
@@ -2131,13 +2204,14 @@ exports.handler = async (event) => {
 
     // ── Admin: all chat questions ────────────────────────────────────────────
     if (type === 'adminQueries') return await handleAdminQueries(body);
+    if (type === 'adminActivity') return await handleAdminQueries(body);
 
     // ── Users (admin) ───────────────────────────────────────────────────────
     if (type === 'users') return await handleUsers(body);
     if (type === 'setUserChatLimit') return await handleSetUserChatLimit(body);
 
     // ── AI config (admin) ────────────────────────────────────────────────────
-    if (type === 'config') return handleConfig(body);
+    if (type === 'config') return await handleConfig(body);
     if (type === 'setConfig') return handleSetConfig(body);
     if (type === 'purgeTestData') return handlePurgeTestData(body);
 
@@ -2223,16 +2297,23 @@ exports.handler = async (event) => {
             codeHash,
           }),
         );
+        const cachedQueryId = await logQuery(
+          identity.userId, identity.email, session.name, 'explain',
+          'Explain ' + ((body.metadata && body.metadata.type) || '') + ': ' + (body.componentName || ''),
+          { input: 0, output: 0 }, cachedItem.explanation,
+          body.propertyKey || '', undefined, body.clientId, true,
+        );
         return resp(200, {
           explanation: cachedItem.explanation,
           tokens: { input: 0, output: 0 },
-          queryId: null,
+          queryId: cachedQueryId,
           cached: true,
           cached_at: cachedItem.cached_at,
           cached_by: {
             email: cachedItem.cached_by_email,
             name: cachedItem.cached_by_name,
           },
+          model: friendlyModelName(MODEL_ID),
         });
       }
     }
@@ -2252,10 +2333,17 @@ exports.handler = async (event) => {
             cacheKey,
           }),
         );
+        const cachedQueryId = await logQuery(
+          identity.userId, identity.email, session.name, 'scan',
+          'Property scan: ' + cpName,
+          { input: 0, output: 0 }, cachedItem.report,
+          cpName + '#' + cpEnv, (cp.property && cp.property.url) || '',
+          body.clientId, true,
+        );
         return resp(200, {
           report: cachedItem.report,
           tokens: { input: 0, output: 0 },
-          queryId: null,
+          queryId: cachedQueryId,
           cached: true,
           cached_at: cachedItem.cached_at,
           cached_by: {
@@ -2316,10 +2404,11 @@ exports.handler = async (event) => {
         property_health: payload,
       });
       const maxTokens = computeScanTokens(payload);
-      const result = await invokeAnthropicDirect(
+      const result = await invokeClaude(
         SCAN_SYSTEM_PROMPT,
         userMsg,
         maxTokens,
+        SCAN_MODEL_ID,
       );
       let report;
       try {
@@ -2498,6 +2587,7 @@ exports.handler = async (event) => {
         explanation,
         tokens: { input: result.inputTokens, output: result.outputTokens },
         queryId: queryId || null,
+        model: friendlyModelName(MODEL_ID),
       });
     }
 

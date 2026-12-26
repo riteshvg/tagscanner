@@ -55,8 +55,7 @@ function compName(comp, fallback) {
 function codeSnippet(comp) {
   var src = comp && comp.settings && (comp.settings.source || comp.settings.code);
   if (!src || typeof src !== 'string') return '';
-  var s = src.trim();
-  return s.length > 500 ? s.slice(0, 500) + '…[truncated]' : s;
+  return src;
 }
 
 function settingsStr(settings) {
@@ -66,7 +65,7 @@ function settingsStr(settings) {
     if (typeof copy.source === 'string') delete copy.source;
     if (typeof copy.code === 'string') delete copy.code;
     var j = JSON.stringify(copy);
-    return j === '{}' ? '' : (j.length > 1000 ? j.slice(0, 1000) + '…' : j);
+    return j === '{}' ? '' : j;
   } catch (e) { return ''; }
 }
 
@@ -161,7 +160,7 @@ function buildExtensionsSheet(ext) {
     try {
       if (e.settings) {
         var j = JSON.stringify(e.settings);
-        summary = j.length > 1000 ? j.slice(0, 1000) + '…[truncated]' : j;
+        summary = j;
       }
     } catch (er) {}
     rows.push([i++, key, e.displayName || key, hasSettings ? 'Yes' : 'No', summary, sizeKb(e)]);

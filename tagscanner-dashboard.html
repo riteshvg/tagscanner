@@ -839,13 +839,21 @@
         </div>
 
         <h2 class="section-heading">Usage Overview</h2>
-        <p class="section-sub">Last 50 recorded queries across all users</p>
+        <p class="section-sub">Recorded application-wide activity; all retained records by default. Feature navigation/export events in Adobe Analytics are not included.</p>
+        <div style="margin-bottom:16px">
+          <label><input type="checkbox" id="excludeAdmin" /> Exclude signed-in administrator activity</label>
+          <label style="margin-left:16px">Period
+            <select id="usagePeriod"><option value="0">All retained records</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
+          </label>
+          <button id="refreshDashboard" style="margin-left:16px">Refresh</button>
+          <p id="usageReconciliation" style="font-size:12px;margin-top:10px">Loading complete activity…</p>
+        </div>
 
         <div class="stats-grid">
           <div class="stat-card c-blue">
-            <div class="stat-label"><i class="fas fa-bolt"></i> Total Queries</div>
+            <div class="stat-label"><i class="fas fa-bolt"></i> Total Records</div>
             <div class="stat-value" id="statTotal">—</div>
-            <div class="stat-sub">last 50 recorded</div>
+            <div class="stat-sub">visits + AI requests + other</div>
           </div>
           <div class="stat-card c-green">
             <div class="stat-label"><i class="fas fa-search"></i> Scans</div>
@@ -860,7 +868,7 @@
           <div class="stat-card c-yellow">
             <div class="stat-label"><i class="fas fa-star"></i> Feedback Rate</div>
             <div class="stat-value" id="statFeedback">—</div>
-            <div class="stat-sub">of queries rated</div>
+            <div class="stat-sub">of AI requests rated</div>
           </div>
           <div class="stat-card c-grey">
             <div class="stat-label"><i class="fas fa-coins"></i> Tokens Used</div>
@@ -871,11 +879,11 @@
 
         <div class="charts-row">
           <div class="chart-card">
-            <div class="chart-card-title"><i class="fas fa-calendar-alt"></i> Queries — Last 7 Days</div>
+            <div class="chart-card-title"><i class="fas fa-calendar-alt"></i> Activity Records — Last 7 Days</div>
             <div class="chart-wrap"><canvas id="barChart"></canvas></div>
           </div>
           <div class="chart-card">
-            <div class="chart-card-title"><i class="fas fa-chart-pie"></i> Scan vs Explain</div>
+            <div class="chart-card-title"><i class="fas fa-chart-pie"></i> Recorded Activity by Type</div>
             <div class="chart-wrap"><canvas id="doughnutChart"></canvas></div>
           </div>
         </div>
@@ -887,9 +895,13 @@
             <button class="activity-filter-btn" data-filter="chat">Chat</button>
             <button class="activity-filter-btn" data-filter="scan">Scan</button>
             <button class="activity-filter-btn" data-filter="explain">Explain</button>
+            <button class="activity-filter-btn" data-filter="visit">Visit</button>
           </div>
         </div>
         <div id="activityList" class="activity-list"></div>
+        <div style="display:flex;gap:12px;margin-top:12px">
+          <button id="activityPrev">Previous</button><span id="activityPageInfo"></span><button id="activityNext">Next</button>
+        </div>
 
       </div>
     </div>
@@ -899,16 +911,16 @@
       <div class="panel-content">
 
         <h2 class="section-heading">Cost Analysis</h2>
-        <p class="section-sub">Estimates based on Claude 3.5 Haiku · $0.80 / 1M input · $4.00 / 1M output</p>
+        <p class="section-sub" id="costCoverage">Recorded token costs and explicitly marked historical estimates; not an AWS billing report.</p>
 
         <div class="cost-grid">
           <div class="cost-card cost-total">
             <div class="cost-label">Total Estimated</div>
             <div class="cost-value" id="costTotal">—</div>
-            <div class="cost-sub">last 50 queries</div>
+            <div class="cost-sub">selected period and administrator filter</div>
           </div>
           <div class="cost-card">
-            <div class="cost-label">Avg per Query</div>
+            <div class="cost-label">Avg per AI Request</div>
             <div class="cost-value" id="costAvg">—</div>
             <div class="cost-sub">blended</div>
           </div>
@@ -944,7 +956,7 @@
             </div>
             <div class="ai-cost-row">
               <div class="ai-cost-info">
-                <span class="ai-cost-label">Today's cost</span>
+                <span class="ai-cost-label">Today's cost (UTC, all users)</span>
                 <span class="ai-cost-value" id="aiTodayCost">—</span>
               </div>
               <div class="ai-cost-info">
@@ -1068,14 +1080,14 @@
     <div class="tab-panel" id="panel-maintenance">
       <div class="panel-content">
         <h2 class="section-heading">Maintenance</h2>
-        <p class="section-sub">Reset test data before going live so real users start with a clean slate</p>
+        <p class="section-sub">Delete ALL records in selected tables, including real-user data. This operation does not identify or filter test records.</p>
 
         <div class="purge-card">
-          <p class="purge-card-title"><i class="fas fa-trash-alt" style="color:#ef4444"></i> Purge Test Data</p>
+          <p class="purge-card-title"><i class="fas fa-trash-alt" style="color:#ef4444"></i> Purge Selected Tables</p>
           <p class="purge-card-desc">
             Select which tables to clear. All items in the chosen tables will be permanently deleted.
-            This is irreversible — run it once before inviting real users to ensure they don't
-            encounter cached tester results or inherit tester rate-limit counts.
+            This is irreversible and includes both test and real-user records.
+            Dashboard period and administrator filters do not apply to deletion.
           </p>
 
           <div class="purge-scope-grid">
@@ -1094,6 +1106,13 @@
               </div>
             </label>
             <label class="purge-scope-item">
+              <input type="checkbox" class="purge-scope-check" value="chat_cache" />
+              <div>
+                <div class="purge-scope-label"><i class="fas fa-comment" style="color:#36b9cc;margin-right:5px"></i>Chat Cache</div>
+                <div class="purge-scope-sublabel">Cached chat answers. All entries in the selected cache table will be deleted.</div>
+              </div>
+            </label>
+            <label class="purge-scope-item">
               <input type="checkbox" class="purge-scope-check" value="rate_limits" checked />
               <div>
                 <div class="purge-scope-label"><i class="fas fa-tachometer-alt" style="color:#f6c23e;margin-right:5px"></i>Rate Limits &amp; Beta Counts</div>
@@ -1104,7 +1123,7 @@
               <input type="checkbox" class="purge-scope-check" value="queries" />
               <div>
                 <div class="purge-scope-label"><i class="fas fa-history" style="color:#858796;margin-right:5px"></i>Query History</div>
-                <div class="purge-scope-sublabel">All scan, explain, and chat queries. Clears the property-scoped history view. Optional — uncheck to keep audit logs.</div>
+                <div class="purge-scope-sublabel">All visits, scans, explains, chats and other activity. Clears dashboard and property history. Leave unchecked to keep audit logs.</div>
               </div>
             </label>
           </div>
@@ -1257,14 +1276,15 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@2.9.4/dist/Chart.bundle.min.js"></script>
 
   <!-- ── Dashboard logic ── -->
+  <script src="vendor/dashboard-data.js"></script>
   <script>
   (function () {
     'use strict';
 
     var TS_PROXY_URL  = 'https://ihn2pz2dbcktbxvn36g6pfptda0jfnri.lambda-url.us-east-1.on.aws/';
     var COMPANY_KEY   = 'tagscanner_dashboard_company';
-    var COST_IN  = 0.80 / 1e6;
-    var COST_OUT = 4.00 / 1e6;
+    var dashboardData = window.TagScannerDashboardData;
+    var activityData = null;
 
     var barChart = null, doughnutChart = null, aiConfig = null;
 
@@ -1298,7 +1318,10 @@
         method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
       });
       var data = await res.json().catch(()=>({error:'Invalid response'}));
-      if (!res.ok) throw new Error(data.error || 'Request failed ('+res.status+')');
+      if (!res.ok) {
+        var error=new Error(data.error || 'Request failed ('+res.status+')');
+        error.status=res.status; throw error;
+      }
       return data;
     }
 
@@ -1393,17 +1416,7 @@
     // ── Stats ──────────────────────────────────────────────────────────────
 
     function computeStats(items) {
-      var ts=0,te=0,fb=0,iA=0,oA=0,iS=0,oS=0,iE=0,oE=0;
-      items.forEach(function(q) {
-        var ti=(q.tokens&&q.tokens.input)||0, to=(q.tokens&&q.tokens.output)||0;
-        if(q.feedback) fb++; iA+=ti; oA+=to;
-        if(q.type==='scan')    { ts++; iS+=ti; oS+=to; }
-        if(q.type==='explain') { te++; iE+=ti; oE+=to; }
-      });
-      return { total:items.length, totalScans:ts, totalExplains:te,
-               feedbackPct: items.length>0 ? Math.round(fb/items.length*100) : 0,
-               totalInput:iA, totalOutput:oA, totalTokens:iA+oA,
-               scanInput:iS, scanOutput:oS, explainInput:iE, explainOutput:oE };
+      return dashboardData.computeStats(items, activityData && activityData.pricing);
     }
 
     function renderStats(s) {
@@ -1416,11 +1429,9 @@
     }
 
     function renderCost(s) {
-      var tc=s.totalInput*COST_IN+s.totalOutput*COST_OUT;
-      var sc=s.scanInput*COST_IN+s.scanOutput*COST_OUT;
-      var ec=s.explainInput*COST_IN+s.explainOutput*COST_OUT;
+      var tc=s.costTotal, sc=s.costScan, ec=s.costExplain;
       document.getElementById('costTotal').textContent   = fmtCost(tc);
-      document.getElementById('costAvg').textContent     = fmtCost(s.total>0?tc/s.total:0);
+      document.getElementById('costAvg').textContent     = fmtCost(s.totalAI>0?tc/s.totalAI:0);
       document.getElementById('costScan').textContent    = fmtCost(sc);
       document.getElementById('costExplain').textContent = fmtCost(ec);
       document.getElementById('costScanTokens').textContent    = s.scanInput||s.scanOutput ? fmtTok(s.scanInput)+' in / '+fmtTok(s.scanOutput)+' out' : 'no scans yet';
@@ -1450,20 +1461,20 @@
       var ctx=document.getElementById('barChart').getContext('2d'), b=bucketByDay(items);
       if (barChart) { barChart.destroy(); barChart=null; }
       barChart = new Chart(ctx, {
-        type:'bar', data:{ labels:b.labels, datasets:[{ label:'Queries', data:b.data, backgroundColor:'rgba(78,115,223,0.45)', borderColor:'rgba(78,115,223,1)', borderWidth:1 }] },
+        type:'bar', data:{ labels:b.labels, datasets:[{ label:'Activity records', data:b.data, backgroundColor:'rgba(78,115,223,0.45)', borderColor:'rgba(78,115,223,1)', borderWidth:1 }] },
         options:{ responsive:true, maintainAspectRatio:false, legend:{display:false},
           scales:{ xAxes:[{gridLines:{display:false},ticks:{fontSize:11}}], yAxes:[{ticks:{beginAtZero:true,precision:0,fontSize:11},gridLines:{color:'#f0f0f0'}}] },
-          tooltips:{ mode:'index', intersect:false, callbacks:{ label:function(i){ return i.yLabel+' '+(i.yLabel===1?'query':'queries'); } } } }
+          tooltips:{ mode:'index', intersect:false, callbacks:{ label:function(i){ return i.yLabel+' '+(i.yLabel===1?'record':'records'); } } } }
       });
     }
 
     function renderDoughnutChart(s) {
       var ctx=document.getElementById('doughnutChart').getContext('2d');
-      var has=(s.totalScans+s.totalExplains)>0;
+      var has=s.total>0, breakdown=dashboardData.breakdown(s);
       if (doughnutChart) { doughnutChart.destroy(); doughnutChart=null; }
       doughnutChart = new Chart(ctx, {
         type:'doughnut',
-        data:{ labels:has?['Scans','Explains']:['No data'], datasets:[{ data:has?[s.totalScans,s.totalExplains]:[1], backgroundColor:has?['#4e73df','#1cc88a']:['#e5e7eb'], borderWidth:has?2:0, borderColor:'#fff' }] },
+        data:{ labels:has?breakdown.labels:['No data'], datasets:[{ data:has?breakdown.counts:[1], backgroundColor:has?breakdown.colors:['#e5e7eb'], borderWidth:has?2:0, borderColor:'#fff' }] },
         options:{ responsive:true, maintainAspectRatio:false, cutoutPercentage:68,
           legend:{display:true,position:'bottom',labels:{fontSize:11,padding:14,boxWidth:12}},
           tooltips:{ callbacks:{ label:function(i,d){ if(!has) return 'No data yet'; var v=d.datasets[0].data[i.index]; var t=d.datasets[0].data.reduce(function(a,b){return a+b;},0); return d.labels[i.index]+': '+v+' ('+Math.round(v/t*100)+'%)'; } } } }
@@ -1474,9 +1485,11 @@
 
     var allActivityItems = [];
     var activeActivityFilter = 'all';
+    var activityPage = 0;
 
     function renderActivity(items) {
       allActivityItems = items || [];
+      activityPage = 0;
       document.getElementById('activityCount').textContent = allActivityItems.length;
       applyActivityFilter();
     }
@@ -1486,6 +1499,11 @@
       var filtered = activeActivityFilter === 'all'
         ? allActivityItems
         : allActivityItems.filter(function(q) { return q.type === activeActivityFilter; });
+      var start=activityPage*50, page=filtered.slice(start,start+50);
+      document.getElementById('activityPrev').disabled=activityPage===0;
+      document.getElementById('activityNext').disabled=start+50>=filtered.length;
+      document.getElementById('activityPageInfo').textContent=filtered.length
+        ? (start+1)+'–'+Math.min(start+50,filtered.length)+' of '+filtered.length+' matching records' : '0 matching records';
 
       if (!filtered.length) {
         el.innerHTML = '<div class="empty-state"><i class="fas fa-history"></i>No ' +
@@ -1494,9 +1512,9 @@
         return;
       }
 
-      el.innerHTML = filtered.map(function(q) {
+      el.innerHTML = page.map(function(q) {
         var bc = q.type === 'scan' ? 'badge-scan' : q.type === 'chat' ? 'badge-chat' : 'badge-explain';
-        var bl = q.type === 'scan' ? 'Scan' : q.type === 'chat' ? 'Chat' : 'Explain';
+        var bl = dashboardData.typeLabel(q.type);
         var dc = q.feedback === 'positive' ? 'positive' : q.feedback === 'negative' ? 'negative' : 'none';
         var dt = q.feedback === 'positive' ? 'Positive feedback' : q.feedback === 'negative' ? 'Negative feedback' : 'No feedback';
         var when = q.createdAt ? new Date(q.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
@@ -1538,7 +1556,14 @@
       document.querySelectorAll('.activity-filter-btn').forEach(function(b) { b.classList.remove('active'); });
       btn.classList.add('active');
       activeActivityFilter = btn.dataset.filter;
+      activityPage = 0;
       applyActivityFilter();
+    });
+    document.getElementById('activityPrev').addEventListener('click',function() {
+      if(activityPage>0) { activityPage--; applyActivityFilter(); }
+    });
+    document.getElementById('activityNext').addEventListener('click',function() {
+      if(!this.disabled) { activityPage++; applyActivityFilter(); }
     });
 
     document.getElementById('activityList').addEventListener('click', function(e) {
@@ -1555,11 +1580,13 @@
       var wrap=document.getElementById('usersTableWrap');
       try {
         var data=await callLambda({type:'users',sessionToken:session.sessionToken});
-        allUsers=data.users||[];
+        allUsers=(data.users||[]).filter(function(u) {
+          return !document.getElementById('excludeAdmin').checked || (u.email||'').toLowerCase() !== (activityData ? activityData.adminEmail : '');
+        });
         allUsers.forEach(function(u){if(u.userId)profileUserMap[u.userId]=u;});
         var n=allUsers.length;
         document.getElementById('tabBadgeUsers').textContent=n;
-        document.getElementById('usersSubtitle').textContent=n+' registered user'+(n===1?'':'s');
+        document.getElementById('usersSubtitle').textContent=n+' identities: registered users, anonymous devices and activity-only records. Activity totals cover all retained records.';
         userPage=0; renderUsersPage();
       } catch(err) {
         wrap.innerHTML='<div class="table-loading" style="color:#ef4444"><i class="fas fa-exclamation-circle" style="margin-right:8px"></i>'+esc(err.message)+'</div>';
@@ -1636,7 +1663,7 @@
           ?'<img class="user-avatar-sm" src="'+esc(u.picture)+'" alt="" onerror="this.style.display=\'none\';this.nextSibling.style.display=\'inline-flex\'"><span class="user-initials-sm" style="display:none">'+uInit(u.name,u.email)+'</span>'
           :'<span class="user-initials-sm">'+uInit(u.name,u.email)+'</span>';
         var act=s.totalQueries
-          ?'<strong>'+s.totalQueries+'</strong> <span style="font-size:11px;color:#9ca3af">('+( s.totalScans||0)+' scans · '+(s.totalExplains||0)+' explains)</span>'
+          ?'<strong>'+s.totalQueries+'</strong> <span style="font-size:11px;color:#9ca3af">('+(s.totalScans||0)+' scans · '+(s.totalExplains||0)+' explains · '+(s.totalChats||0)+' chats · '+(s.totalVisits||0)+' visits · '+(s.totalOther||0)+' other)</span>'
           :'<span style="color:#d1d5db">—</span>';
         var props=s.properties||[], propsHtml;
         if (!props.length) { propsHtml='<span style="color:#d1d5db;font-size:11px">—</span>'; }
@@ -1711,7 +1738,7 @@
         :'<span class="profile-panel-initials">'+uInit(user.name,user.email)+'</span>';
       var joined=user.createdAt?new Date(user.createdAt).toLocaleDateString():'—';
       var tot=(s.totalInputTokens||0)+(s.totalOutputTokens||0);
-      var chatCount=s.totalQueries?(s.totalQueries-(s.totalScans||0)-(s.totalExplains||0)):0;
+      var chatCount=s.totalChats||0;
       document.getElementById('profilePanelHeader').innerHTML=
         '<div style="display:flex;align-items:center;gap:12px;flex:1">'+av+
         '<div>'+
@@ -1724,6 +1751,7 @@
           '<div class="profile-panel-stat"><div class="profile-panel-stat-value">'+(s.totalScans||0)+'</div><div class="profile-panel-stat-label">Scans</div></div>'+
           '<div class="profile-panel-stat"><div class="profile-panel-stat-value">'+(s.totalExplains||0)+'</div><div class="profile-panel-stat-label">Explains</div></div>'+
           '<div class="profile-panel-stat"><div class="profile-panel-stat-value">'+Math.max(0,chatCount)+'</div><div class="profile-panel-stat-label">Chats</div></div>'+
+          '<div class="profile-panel-stat"><div class="profile-panel-stat-value">'+(s.totalVisits||0)+'</div><div class="profile-panel-stat-label">Visits</div></div>'+
           '<div class="profile-panel-stat"><div class="profile-panel-stat-value">'+fmtTok(tot)+'</div><div class="profile-panel-stat-label">Tokens</div></div>'+
         '</div>';
       document.getElementById('profileActivityList').innerHTML='<div class="table-loading"><i class="fas fa-spinner fa-spin" style="margin-right:8px"></i>Loading activity…</div>';
@@ -1735,9 +1763,13 @@
       var session=window.TagScannerAuth.getSession();
       if (!session) return;
       try {
-        var data=await callLambda({type:'history',sessionToken:session.sessionToken,ownerId:userId,limit:50});
-        var items=data.items||[];
-        document.getElementById('profileActivityCount').textContent=items.length+(items.length>=50?'+':'');
+        var user=profileUserMap[userId]||{}, linked=(user.stats&&user.stats.linkedUserIds)||[];
+        var pages=await Promise.all([userId].concat(linked).map(function(ownerId) {
+          return dashboardData.loadPages(callLambda,{type:'history',sessionToken:session.sessionToken,ownerId:ownerId});
+        }));
+        var items=[].concat.apply([],pages.map(function(page){return page.items;}));
+        items.sort(function(a,b){return (b.createdAt||'').localeCompare(a.createdAt||'');});
+        document.getElementById('profileActivityCount').textContent=items.length;
         renderUserActivity(items);
       } catch(err) {
         document.getElementById('profileActivityList').innerHTML='<div class="table-loading" style="color:#ef4444"><i class="fas fa-exclamation-circle" style="margin-right:8px"></i>'+esc(err.message)+'</div>';
@@ -1749,7 +1781,7 @@
       if (!items.length) { el.innerHTML='<div class="empty-state"><i class="fas fa-history"></i>No activity yet.</div>'; return; }
       el.innerHTML=items.map(function(q) {
         var bc=q.type==='scan'?'badge-scan':q.type==='chat'?'badge-chat':'badge-explain';
-        var bl=q.type==='scan'?'Scan':q.type==='chat'?'Chat':'Explain';
+        var bl=dashboardData.typeLabel(q.type);
         var when=q.createdAt?new Date(q.createdAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'—';
         var prop=q.propertyKey?'<span style="font-size:11px;color:#9ca3af;margin-top:2px;display:block">'+esc(q.propertyKey.replace(/#.*/,''))+'</span>':'';
         var tok=(q.tokens&&(q.tokens.input||q.tokens.output))?'<span style="font-size:10px;color:#9ca3af">'+fmtTok((q.tokens.input||0)+(q.tokens.output||0))+' tok</span>':'';
@@ -1777,8 +1809,8 @@
     async function fetchFeedback(session) {
       var wrap=document.getElementById('feedbackTableWrap');
       try {
-        var data=await callLambda({type:'getFeedback',sessionToken:session.sessionToken});
-        var items=data.items||[];
+        var data=await dashboardData.loadPages(callLambda,{type:'getFeedback',sessionToken:session.sessionToken});
+        var items=filteredItems(data.items);
         var n=items.length;
         document.getElementById('tabBadgeFeedback').textContent=n;
         document.getElementById('feedbackSubtitle').textContent=n+' entr'+(n===1?'y':'ies')+' submitted by users';
@@ -1880,8 +1912,8 @@
     async function fetchAdminQuestions(session) {
       var wrap = document.getElementById('questionsTableWrap');
       try {
-        var data = await callLambda({ type: 'adminQueries', sessionToken: session.sessionToken });
-        var items = data.items || [];
+        var data = await dashboardData.loadPages(callLambda,{ type: 'adminQueries', sessionToken: session.sessionToken });
+        var items = filteredItems(data.items);
         var n = items.length;
         document.getElementById('tabBadgeQuestions').textContent = n;
         document.getElementById('questionsSubtitle').textContent =
@@ -1969,6 +2001,7 @@
 
     var PURGE_LABELS = {
       scan_cache:    { label: 'Scan Cache',              icon: 'fa-search',        color: '#4e73df' },
+      chat_cache:    { label: 'Chat Cache',              icon: 'fa-comment',       color: '#36b9cc' },
       explain_cache: { label: 'Explain Cache',           icon: 'fa-code',          color: '#1cc88a' },
       rate_limits:   { label: 'Rate Limits & Beta Counts', icon: 'fa-tachometer-alt', color: '#f6c23e' },
       queries:       { label: 'Query History',           icon: 'fa-history',       color: '#858796' }
@@ -2008,7 +2041,8 @@
       try {
         var s    = window.TagScannerAuth.getSession();
         var data = await callLambda({ type: 'purgeTestData', sessionToken: s.sessionToken, tables: _purgeChecks });
-        showPurgeResultModal(true, data.deletedCounts || {}, data.purgedAt || null);
+        showPurgeResultModal(data.ok === true, data.deletedCounts || {}, data.purgedAt || null,
+          'One or more tables could not be fully purged. Some records may already have been deleted.');
       } catch (err) {
         showPurgeResultModal(false, {}, null, err.message || 'Purge failed. Check Lambda logs.');
       } finally {
@@ -2051,9 +2085,10 @@
       } else {
         icon.className     = 'purge-modal-header-icon error';
         icon.innerHTML     = '<i class="fas fa-times-circle"></i>';
-        title.textContent  = 'Purge Failed';
-        subtitle.textContent = 'No data was deleted';
-        rows.innerHTML = '<p style="font-size:13px;color:#ef4444;margin:0">' + esc(errMsg || 'Unknown error') + '</p>';
+        title.textContent  = 'Purge Incomplete';
+        subtitle.textContent = 'Some deletions may have completed. Do not assume the tables are unchanged.';
+        rows.innerHTML = '<p style="font-size:13px;color:#ef4444;margin:0">' + esc(errMsg || 'Unknown error') + '</p>' +
+          Object.keys(counts).map(function(k){return '<p>'+esc(k)+': '+esc(String(counts[k]))+'</p>';}).join('');
       }
 
       document.getElementById('purgeResultOverlay').classList.add('open');
@@ -2061,28 +2096,54 @@
 
     // ── Zero state ─────────────────────────────────────────────────────────
 
-    function renderZero() {
-      var z={total:0,totalScans:0,totalExplains:0,feedbackPct:0,totalInput:0,totalOutput:0,totalTokens:0,scanInput:0,scanOutput:0,explainInput:0,explainOutput:0};
-      renderStats(z); renderBarChart([]); renderDoughnutChart(z); renderCost(z); renderActivity([]);
+    // ── Init ───────────────────────────────────────────────────────────────
+
+    function filteredItems(items) {
+      return dashboardData.filterItems(items,document.getElementById('excludeAdmin').checked,
+        activityData ? activityData.adminEmail : '',Number(document.getElementById('usagePeriod').value));
     }
 
-    // ── Init ───────────────────────────────────────────────────────────────
+    function renderOverview() {
+      if (!activityData) return;
+      ['barChart','doughnutChart'].forEach(function(id){document.getElementById(id).style.display='';});
+      var items=filteredItems(activityData.items), stats=computeStats(items);
+      renderStats(stats); renderBarChart(items); renderDoughnutChart(stats);
+      renderCost(stats); renderActivity(items); dashboardData.renderSummary(stats);
+    }
+
+    document.getElementById('excludeAdmin').addEventListener('change',function() {
+      renderOverview();
+      var session=window.TagScannerAuth.getSession();
+      if(session) { fetchUsers(session); fetchFeedback(session); fetchAdminQuestions(session); }
+    });
+    document.getElementById('usagePeriod').addEventListener('change',function() {
+      renderOverview();
+      var session=window.TagScannerAuth.getSession();
+      if(session) { fetchFeedback(session); fetchAdminQuestions(session); }
+    });
+    document.getElementById('refreshDashboard').addEventListener('click',init);
 
     async function init() {
       showScreen('loading');
       var session=window.TagScannerAuth.getSession();
       if (!session) { showScreen('login'); return; }
       try { await callLambda({type:'config',sessionToken:session.sessionToken}); }
-      catch(err) { showScreen('restricted'); return; }
+      catch(err) {
+        if(err.status===401) { showScreen('login'); return; }
+        if(err.status===403) { showScreen('restricted'); return; }
+        showScreen('dashboard'); showError('Could not read administrator configuration: '+err.message);
+        dashboardData.showUnavailable(); return;
+      }
       try {
-        var data=await callLambda({type:'history',sessionToken:session.sessionToken,limit:50});
-        var items=data.items||[], stats=computeStats(items);
-        renderProfile(session,data.user); renderStats(stats); renderBarChart(items);
-        renderDoughnutChart(stats); renderCost(stats); renderActivity(items);
+        activityData=await dashboardData.loadPages(callLambda,{type:'adminActivity',sessionToken:session.sessionToken});
+        document.getElementById('errorBanner').style.display='none';
+        renderProfile(session,null); renderOverview();
         showScreen('dashboard');
         fetchUsers(session); fetchAIControl(session); fetchFeedback(session); fetchAdminQuestions(session);
       } catch(err) {
-        renderProfile(session,null); renderZero();
+        activityData=null;
+        renderProfile(session,null);
+        dashboardData.showUnavailable();
         showError('Could not load dashboard data: '+(err.message||'Unknown error'));
         showScreen('dashboard');
         fetchUsers(session); fetchAIControl(session); fetchFeedback(session); fetchAdminQuestions(session);

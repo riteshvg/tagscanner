@@ -2713,9 +2713,8 @@ function exportMainRulesTableToCSV() {
     try {
       var copy = Object.assign({}, settings);
       if (typeof copy.source === 'function') copy.source = '[function]';
-      if (typeof copy.source === 'string' && copy.source.length > 500) copy.source = copy.source.slice(0, 500) + '\u2026[truncated]';
       var json = JSON.stringify(copy);
-      return json.length > 2000 ? json.slice(0, 2000) + '\u2026[truncated]' : json;
+      return json;
     } catch (e) { return ''; }
   }
 

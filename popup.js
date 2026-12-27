@@ -109,232 +109,56 @@ chrome.runtime.onMessage.addListener(function (message) {
       propertyName = property.name;
       propertyId = property.id;
 
-      //Button to download XLSX (3 sheets: Rules, Data Elements, Extensions).
+      //Button to download XLSX.
       document
         .getElementById('csv_link')
         .addEventListener('click', downloadXLSX);
 
-      function downloadXLSX() {
+      var exportInProgress = false;
+      async function downloadXLSX() {
+        if (exportInProgress) return;
+        TagScannerExport.clearNotice();
         if (typeof XLSX === 'undefined') {
-          alert('Excel library not loaded. Please reload and try again.');
+          TagScannerExport.showNotice('Excel library not loaded. Please reload and try again.', true);
           return;
         }
 
-        function extFromPath(p) { return p ? p.split('/')[0] : ''; }
-        function typeFromPath(p) {
-          if (!p) return '';
-          var parts = p.split('/');
-          var fn = parts[parts.length - 1].replace(/\.js$/, '');
-          if ((fn === 'index' || fn === '') && parts.length > 2) fn = parts[parts.length - 2];
-          return fn.replace(/([A-Z])/g, ' $1').trim();
-        }
-        function codeSnippet(comp) {
-          var src = comp && comp.settings && (comp.settings.source || comp.settings.code);
-          if (!src || typeof src !== 'string') return '';
-          var s = src.trim();
-          return s.length > 500 ? s.slice(0, 500) + '…' : s;
-        }
-
-        var ruleList = Array.isArray(rules) ? rules
-          : (rules && typeof rules === 'object' ? Object.values(rules) : []);
-        var deObj = dataElements || {};
-        var extObj = extensions || {};
-
-        // ── Pre-compute extension usage counts from rules + data elements ────
-        var extUsage = {};
-        Object.keys(extObj).forEach(function (k) {
-          extUsage[k] = { events: 0, conditions: 0, actions: 0, dataElements: 0 };
-        });
-        function tally(arr, field) {
-          if (!arr) return;
-          arr.forEach(function (comp) {
-            var k = extFromPath(comp.modulePath);
-            if (k) {
-              if (!extUsage[k]) extUsage[k] = { events: 0, conditions: 0, actions: 0, dataElements: 0 };
-              extUsage[k][field]++;
-            }
+        try {
+          exportInProgress = true;
+          if (!await window.TagScannerAuth.requireSignIn()) return;
+          var wb = TagScannerExport.buildWorkbook({
+            rules: rules, dataElements: dataElements, extensions: extensions, propertyName: propertyName
           });
-        }
-        ruleList.forEach(function (rule) {
-          tally(rule.events, 'events');
-          tally(rule.conditions, 'conditions');
-          tally(rule.actions, 'actions');
-        });
-        Object.keys(deObj).forEach(function (name) {
-          var k = extFromPath((deObj[name] || {}).modulePath);
-          if (k) {
-            if (!extUsage[k]) extUsage[k] = { events: 0, conditions: 0, actions: 0, dataElements: 0 };
-            extUsage[k].dataElements++;
-          }
-        });
 
-        // ── Sheet 1: Rules Summary — one row per rule ─────────────────────────
-        var summaryRows = [['#', 'Rule Name', '# Events', '# Conditions',
-                            '# Actions', 'Total Components', 'Extensions Used', 'Has Custom Code']];
-        ruleList.forEach(function (rule, idx) {
-          var rName = rule.name || rule.id || 'Unknown';
-          var evts = (rule.events || []).length;
-          var conds = (rule.conditions || []).length;
-          var acts = (rule.actions || []).length;
-          var hasCode = false;
-          var extSet = {};
-          function scanComps(arr) {
-            if (!arr) return;
-            arr.forEach(function (c) {
-              if (c.settings && (c.settings.source || c.settings.code)) hasCode = true;
-              var k = extFromPath(c.modulePath);
-              if (k) extSet[k] = true;
+          if (window.TagScannerAnalytics) {
+            TagScannerAnalytics.track('Export:XLSX', {
+              pageName: 'TagScanner:Home',
+              events:   'event4',
+              v5:       'XLSX',
+              c2:       'Export'
             });
           }
-          scanComps(rule.events); scanComps(rule.conditions); scanComps(rule.actions);
-          summaryRows.push([idx + 1, rName,
-            evts, conds, acts, evts + conds + acts,
-            Object.keys(extSet).join(', '), hasCode ? 'Yes' : 'No']);
-        });
-
-        // ── Sheet 2: Rule Components — one row per component, rule name merged ─
-        var compRows = [['Rule Name', 'Component Type', 'Component Name',
-                         'Extension', 'Order', 'Has Custom Code', 'Code Snippet']];
-        var compMerges = [];
-        ruleList.forEach(function (rule) {
-          var rName = rule.name || rule.id || 'Unknown';
-          var startRow = compRows.length; // 0-indexed
-          var order = 0;
-          function addComps(arr, typeName) {
-            if (!arr || !arr.length) return;
-            arr.forEach(function (comp) {
-              var hasCode = !!(comp.settings && (comp.settings.source || comp.settings.code));
-              var isFirst = compRows.length === startRow;
-              compRows.push([
-                isFirst ? rName : '',
-                typeName,
-                comp.name || typeFromPath(comp.modulePath),
-                extFromPath(comp.modulePath),
-                ++order,
-                hasCode ? 'Yes' : 'No',
-                codeSnippet(comp)
-              ]);
-            });
-          }
-          addComps(rule.events, 'Event');
-          addComps(rule.conditions, 'Condition');
-          addComps(rule.actions, 'Action');
-          if (compRows.length === startRow) {
-            compRows.push([rName, '(no components)', '', '', '', '', '']);
-          }
-          var endRow = compRows.length - 1;
-          if (endRow > startRow) {
-            // Merge Rule Name column across all component rows
-            compMerges.push({ s: { r: startRow, c: 0 }, e: { r: endRow, c: 0 } });
-          }
-        });
-
-        // ── Sheet 3: Data Elements ────────────────────────────────────────────
-        var deRows = [['#', 'Name', 'Type', 'Extension', 'Storage Duration',
-                        'Default Value', 'Clean Text', 'Force Lowercase',
-                        'Has Custom Code', 'Code Snippet', 'Size (KB)']];
-        var di = 1;
-        Object.keys(deObj).forEach(function (name) {
-          var d = deObj[name] || {};
-          var hasCode = !!(d.settings && (d.settings.source || d.settings.code));
-          var sizeKb = d.size ? parseFloat((d.size / 1024).toFixed(2)) : '';
-          deRows.push([di++, name, typeFromPath(d.modulePath), extFromPath(d.modulePath),
-            d.storageDuration || '',
-            (d.settings && d.settings.defaultValue) || '',
-            d.cleanText ? 'Yes' : 'No',
-            d.forceLowerCase ? 'Yes' : 'No',
-            hasCode ? 'Yes' : 'No', codeSnippet(d), sizeKb]);
-        });
-
-        // ── Sheet 4: Extensions ───────────────────────────────────────────────
-        var extRows = [['#', 'Extension Key', 'Display Name',
-                        '# Events Used', '# Conditions Used', '# Actions Used', '# Data Elements',
-                        'Total Usage', 'Has Settings', 'Settings Summary', 'Size (KB)']];
-        var ei = 1;
-        Object.keys(extObj).sort().forEach(function (key) {
-          var e = extObj[key] || {};
-          var u = extUsage[key] || { events: 0, conditions: 0, actions: 0, dataElements: 0 };
-          var hasSettings = !!(e.settings && Object.keys(e.settings).length > 0);
-          var settingsSummary = '';
-          if (e.settings) {
-            try {
-              var j = JSON.stringify(e.settings);
-              settingsSummary = j.length > 300 ? j.slice(0, 300) + '…' : j;
-            } catch (_) {}
-          }
-          var sizeKb = e.size ? parseFloat((e.size / 1024).toFixed(2)) : '';
-          extRows.push([ei++, key, e.displayName || key,
-            u.events, u.conditions, u.actions, u.dataElements,
-            u.events + u.conditions + u.actions + u.dataElements,
-            hasSettings ? 'Yes' : 'No', settingsSummary, sizeKb]);
-        });
-
-        // ── Build workbook ─────────────────────────────────────────────────────
-        function autoWidth(ws, data) {
-          if (!data || !data.length) return;
-          var widths = [];
-          for (var c = 0; c < data[0].length; c++) {
-            var max = 10;
-            data.forEach(function (row) {
-              var len = row[c] == null ? 0 : String(row[c]).length;
-              if (len > max) max = len;
-            });
-            widths.push({ wch: Math.min(max + 2, 60) });
-          }
-          ws['!cols'] = widths;
-        }
-
-        var wb = XLSX.utils.book_new();
-
-        var wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
-        autoWidth(wsSummary, summaryRows);
-        XLSX.utils.book_append_sheet(wb, wsSummary, 'Rules Summary');
-
-        var wsComp = XLSX.utils.aoa_to_sheet(compRows);
-        if (compMerges.length) wsComp['!merges'] = compMerges;
-        autoWidth(wsComp, compRows);
-        XLSX.utils.book_append_sheet(wb, wsComp, 'Rule Components');
-
-        var wsDe = XLSX.utils.aoa_to_sheet(deRows);
-        autoWidth(wsDe, deRows);
-        XLSX.utils.book_append_sheet(wb, wsDe, 'Data Elements');
-
-        var wsExt = XLSX.utils.aoa_to_sheet(extRows);
-        autoWidth(wsExt, extRows);
-        XLSX.utils.book_append_sheet(wb, wsExt, 'Extensions');
-
-        var wsAbout = XLSX.utils.aoa_to_sheet([
-          ['TagScanner', 'Adobe Tags (Launch) Inspector'],
-          ['Version', '2.5.6'],
-          ['', ''],
-          ['Property', propertyName],
-          ['Generated', new Date().toLocaleString()],
-          ['', ''],
-          ['Disclaimer', 'Provided as-is. No affiliation or endorsement from Adobe.'],
-          ['Feedback', 'tagscannerfeedback@gmail.com'],
-        ]);
-        wsAbout['!cols'] = [{ wch: 14 }, { wch: 60 }];
-        XLSX.utils.book_append_sheet(wb, wsAbout, 'About');
-
-        if (window.TagScannerAnalytics) {
-          TagScannerAnalytics.track('Export:XLSX', {
-            pageName: 'TagScanner:Home',
-            events:   'event4',
-            v5:       'XLSX',
-            c2:       'Export'
+          var hostedOption = document.getElementById('include-hosted-code');
+          var hosted = await TagScannerExport.includeHostedCode(wb, !!(hostedOption && hostedOption.checked));
+          var overflowCount = TagScannerExport.prepareWorkbook(wb);
+          var wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+          var blob = new Blob([wbout], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
           });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url;
+          a.download = propertyName + '_tagScanner' + (hosted.fetched > 0 ? '_include_custom_hosted_code' : '') + '.xlsx';
+          document.body.appendChild(a);
+          a.click();
+          TagScannerExport.showCompletion(overflowCount, hosted);
+          setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 100);
+        } catch (err) {
+          console.error('Excel export failed:', err);
+          TagScannerExport.showNotice('Excel export failed: ' + err.message, true);
+        } finally {
+          exportInProgress = false;
         }
-        var wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-        var blob = new Blob([wbout], {
-          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        });
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = propertyName + '_tagScanner.xlsx';
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 100);
       }
 
       //Assigning Values in popup
@@ -380,6 +204,9 @@ chrome.runtime.onMessage.addListener(function (message) {
         if (e.key === 'tagscanner_session' && e.newValue) {
           sendSessionPing(scanHostname, propertyName, envName);
         }
+      });
+      window.addEventListener('tagscanner-auth-changed', function () {
+        sendSessionPing(scanHostname, propertyName, envName);
       });
 
       document.getElementById('property_name').textContent =

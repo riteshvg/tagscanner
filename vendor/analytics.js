@@ -5,7 +5,7 @@
   var TRACKING_SERVER = 'adobeintriteshgupta.sc.omtrdc.net';
   // /0 = GET path for the Data Insertion API
   var ENDPOINT        = 'https://' + TRACKING_SERVER + '/b/ss/' + RSID + '/0';
-  var APP_VERSION     = '2.5.6';
+  var APP_VERSION     = '2.5.7';
   var ECID_KEY        = 'ts_ecid'; // replaces ts_analytics_vid
 
   var _ecid = null;
@@ -41,7 +41,11 @@
   }
 
   function getSession() {
-    try { return JSON.parse(localStorage.getItem('tagscanner_session') || 'null'); } catch (e) { return null; }
+    if (window.TagScannerAuth) return window.TagScannerAuth.getSession();
+    try {
+      var session = JSON.parse(localStorage.getItem('tagscanner_session') || 'null');
+      return session && session.expiresAt > Date.now() ? session : null;
+    } catch (e) { return null; }
   }
 
   function hashEmail(email) {
@@ -90,7 +94,7 @@
           c1:  p.name,                    // prop1: property name (pathing)
           c2:  (params && params.pageName) || ''  // prop2: current section
         };
-        // vid = Google userId included only when signed in, so server-side Lambda
+        // vid = verified userId included only when signed in, so server-side Lambda
         // hits (which use vid = userId) can be stitched with client-side hits
         if (s && s.userId) base.vid = s.userId;
 

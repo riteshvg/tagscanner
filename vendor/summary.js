@@ -1192,7 +1192,14 @@ document.addEventListener('DOMContentLoaded', function () {
     // Set up PDF download using print functionality
     var downloadBtn = document.getElementById('download-pdf');
     if (downloadBtn) {
-      downloadBtn.addEventListener('click', function () {
+      downloadBtn.addEventListener('click', async function () {
+        try {
+          if (!await window.TagScannerAuth.requireSignIn()) return;
+        } catch (err) {
+          console.error('PDF sign-in failed:', err);
+          alert('PDF download failed: ' + err.message);
+          return;
+        }
         var _tsA2 = (window.parent && window.parent.TagScannerAnalytics) || window.TagScannerAnalytics;
         if (_tsA2) _tsA2.track('Export:PDF', { pageName: 'TagScanner:Summary', events: 'event4', v5: 'PDF', c2: 'Export' });
         // On scan page, copy the AI report content into the print section before printing
@@ -1452,16 +1459,16 @@ async function handleGoogleSignIn() {
   if (errEl) errEl.style.display = 'none';
 
   try {
-    var session = await window.TagScannerAuth.signInWithGoogle();
+    var session = await window.TagScannerAuth.signIn();
     hideAIModal('googleSignInModal');
     runAIScan(session, {});
   } catch (err) {
-    if (errEl) {
+    if (errEl && err.name !== 'AbortError') {
       errEl.textContent = err.message || 'Sign-in failed. Please try again.';
       errEl.style.display = 'block';
     }
     btn.disabled = false;
-    btn.innerHTML = '<svg width="17" height="17" viewBox="0 0 48 48"><path fill="#4285F4" d="M47.53 24.56c0-1.6-.14-3.14-.4-4.62H24v8.73h13.2c-.57 3.03-2.3 5.59-4.9 7.32v6.08h7.93c4.64-4.28 7.3-10.58 7.3-17.51z"/><path fill="#34A853" d="M24 48c6.66 0 12.24-2.21 16.32-5.98l-7.93-6.08c-2.2 1.47-5.01 2.34-8.39 2.34-6.45 0-11.91-4.35-13.86-10.21H2.08v6.28C6.14 42.62 14.43 48 24 48z"/><path fill="#FBBC05" d="M10.14 28.07A14.42 14.42 0 0 1 9.6 24c0-1.41.24-2.78.54-4.07v-6.28H2.08A23.98 23.98 0 0 0 0 24c0 3.88.93 7.55 2.08 10.35l8.06-6.28z"/><path fill="#EA4335" d="M24 9.52c3.63 0 6.88 1.25 9.44 3.7l7.08-7.08C36.23 2.19 30.65 0 24 0 14.43 0 6.14 5.38 2.08 13.65l8.06 6.28C12.09 13.87 17.55 9.52 24 9.52z"/></svg> Continue with Google';
+    btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> Sign in with email or Google';
   }
 }
 

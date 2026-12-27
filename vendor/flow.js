@@ -1693,8 +1693,6 @@
       if (varMapEl)          varMapEl.classList.remove('active');
       var infoEl = document.getElementById('flowVarInfo');
       if (infoEl) infoEl.style.display = 'none';
-      var betaEl = document.getElementById('flowVarMapBeta');
-      if (betaEl) betaEl.style.display = 'none';
     }
 
     function switchToVariableMode() {
@@ -1704,8 +1702,6 @@
       if (varMapEl)          varMapEl.classList.add('active');
       var infoEl = document.getElementById('flowVarInfo');
       if (infoEl) infoEl.style.display = 'block';
-      var betaEl = document.getElementById('flowVarMapBeta');
-      if (betaEl) betaEl.style.display = 'inline';
       renderVariableMap();
     }
 

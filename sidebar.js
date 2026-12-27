@@ -144,6 +144,7 @@ document.addEventListener('DOMContentLoaded', function () {
     refreshAuthState: function () {
       setAuthButtonState(isSignedIn());
       renderTopbarUser();
+      if (isSignedIn()) dismissWelcome();
       if (window._revealDashboardIfAdmin) window._revealDashboardIfAdmin();
     }
   };
@@ -153,6 +154,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (e.key === 'tagscanner_session') {
       setAuthButtonState(isSignedIn());
       renderTopbarUser();
+      if (isSignedIn()) dismissWelcome();
       if (window._revealDashboardIfAdmin) window._revealDashboardIfAdmin();
     }
   });
@@ -181,13 +183,13 @@ document.addEventListener('DOMContentLoaded', function () {
           '   style="color:#61dafb;text-decoration:underline;cursor:pointer;">Rules</a>.',
           '</div>',
         '</div>',
-        '<button id="post-signin-close" style="background:none;border:none;color:#9ca3af;font-size:16px;cursor:pointer;padding:0 0 0 6px;flex-shrink:0;">&times;</button>',
+        '<button id="post-signin-close" type="button" aria-label="Close sign-in notification" title="Close notification" style="background:none;border:none;color:#d1d5db;font-size:22px;line-height:1;cursor:pointer;width:28px;height:28px;padding:0;flex-shrink:0;">&times;</button>',
       '</div>',
     ].join('');
 
     document.body.appendChild(banner);
 
-    function dismiss() { if (banner.parentNode) banner.parentNode.removeChild(banner); }
+    function dismiss() { banner.remove(); }
     document.getElementById('post-signin-close').addEventListener('click', dismiss);
     document.getElementById('post-signin-summary-link').addEventListener('click', dismiss);
     document.getElementById('post-signin-rules-link').addEventListener('click', dismiss);
@@ -307,7 +309,6 @@ document.addEventListener('DOMContentLoaded', function () {
     { id: 'envoverride-menu-link',  section: 'Env Override' },
     { id: 'summary-menu-link',      section: 'Summary' },
     { id: 'chat-menu-link',         section: 'Ask AI' },
-    { id: 'monitor-menu-link',      section: 'Monitor' },
     { id: 'feedback-menu-link',     section: 'Feedback' },
     { id: 'history-menu-link',      section: 'History' }
   ];
@@ -348,28 +349,111 @@ document.addEventListener('DOMContentLoaded', function () {
         authBtn.disabled = true;
         setTimeout(function () { setAuthButtonState(false); }, 1500);
       } else {
-        // Sign in
-        if (!window.TagScannerAuth) return;
-        authBtn.innerHTML = '<i class="px-1 fas fa-spinner fa-spin"></i><span>Signing in…</span>';
-        authBtn.disabled = true;
-        try {
-          await window.TagScannerAuth.signInWithGoogle();
-          setAuthButtonState(true);
-          renderTopbarUser();
-          if (window._revealDashboardIfAdmin) window._revealDashboardIfAdmin();
-          if (window.TagScannerAnalytics) {
-            TagScannerAnalytics.track('Auth:Sign In', {
-              pageName: 'TagScanner:Sidebar',
-              events:   'event9',
-              c2:       'Sidebar'
-            });
-          }
-          showPostSignInBanner();
-        } catch (err) {
-          authBtn.innerHTML = '<i class="px-1 fas fa-exclamation-circle"></i><span>Failed</span>';
-          setTimeout(function () { setAuthButtonState(false); }, 2000);
-        }
+        await signInFromSidebar();
       }
     });
+  }
+
+  async function signInFromSidebar() {
+    if (!window.TagScannerAuth) return null;
+    if (authBtn) {
+      authBtn.innerHTML = '<i class="px-1 fas fa-spinner fa-spin"></i><span>Signing in…</span>';
+      authBtn.disabled = true;
+    }
+    try {
+      var session = await window.TagScannerAuth.signIn();
+      setAuthButtonState(true);
+      renderTopbarUser();
+      if (window._revealDashboardIfAdmin) window._revealDashboardIfAdmin();
+      showPostSignInBanner();
+      dismissWelcome();
+      return session;
+    } catch (err) {
+      setAuthButtonState(false);
+      if (err.name !== 'AbortError') {
+        console.error('TagScanner sign-in failed:', err.message);
+        if (window.TagScannerExport) TagScannerExport.showNotice('Sign-in failed: ' + err.message, true);
+      }
+      return null;
+    }
+  }
+
+  var welcomeKey = 'tagscanner_welcome_seen_v1';
+  var welcomeTimer = null;
+  var welcomeDismissTimer = null;
+  var browsingTime = 0;
+
+  function stopWelcomeReminder() {
+    if (welcomeTimer !== null) {
+      clearInterval(welcomeTimer);
+      welcomeTimer = null;
+    }
+    if (welcomeDismissTimer !== null) {
+      clearTimeout(welcomeDismissTimer);
+      welcomeDismissTimer = null;
+    }
+    var welcome = document.getElementById('ts-welcome-signin');
+    if (welcome) welcome.remove();
+  }
+
+  function dismissWelcome() {
+    stopWelcomeReminder();
+    try { localStorage.setItem(welcomeKey, '1'); }
+    catch (err) { console.error('Could not save the welcome preference:', err.message); }
+  }
+
+  function canShowWelcome() {
+    if (document.visibilityState === 'hidden') return false;
+    var property = sessionStorage.getItem('launch_property_name');
+    if (!property || property === 'No Launch Code') return false;
+    var modals = ['refresh-modal', 'release-notes-modal', 'ts-signin-overlay'];
+    return !modals.some(function (id) {
+      var modal = document.getElementById(id);
+      return modal && modal.style.display !== 'none';
+    });
+  }
+
+  function showWelcome() {
+    if (!window.TagScannerAuth) return;
+    if (window.TagScannerAuth.getSession()) { dismissWelcome(); return; }
+    try { if (localStorage.getItem(welcomeKey) === '1') return; }
+    catch (err) { console.error('Could not read the welcome preference:', err.message); }
+    var welcome = document.createElement('div');
+    welcome.id = 'ts-welcome-signin';
+    welcome.setAttribute('role', 'status');
+    welcome.setAttribute('aria-live', 'polite');
+    welcome.setAttribute('aria-labelledby', 'ts-welcome-title');
+    welcome.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:9999;width:360px;max-width:calc(100% - 40px);padding:20px;background:#fff;border:1px solid #d1d5db;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,0.18);color:#374151;';
+    welcome.innerHTML = '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;">' +
+      '<h2 id="ts-welcome-title" style="font-size:18px;color:#111827;margin:0;">Unlock downloads and AI features</h2>' +
+      '<button id="ts-welcome-close" type="button" aria-label="Close sign-in reminder" title="Close notification" style="background:none;border:none;color:#6b7280;font-size:22px;line-height:1;cursor:pointer;width:28px;height:28px;padding:0;flex-shrink:0;">&times;</button></div>' +
+      '<p style="font-size:13px;">Sign in to download reports, use AI features and keep your history. Browsing stays available without an account.</p>' +
+      '<button id="ts-welcome-signin-btn" type="button" class="btn btn-primary btn-sm">Sign in</button>';
+    document.body.appendChild(welcome);
+    document.getElementById('ts-welcome-close').addEventListener('click', dismissWelcome);
+    document.getElementById('ts-welcome-signin-btn').addEventListener('click', async function () {
+      this.disabled = true;
+      try { await signInFromSidebar(); }
+      finally { this.disabled = false; }
+    });
+    welcomeDismissTimer = setTimeout(dismissWelcome, 12000);
+  }
+
+  window.addEventListener('tagscanner-signin-opened', stopWelcomeReminder);
+  window.addEventListener('pagehide', stopWelcomeReminder);
+  if (window.TagScannerAuth && !window.TagScannerAuth.getSession()) {
+    try {
+      if (localStorage.getItem(welcomeKey) === '1') return;
+    } catch (err) { console.error('Could not read the welcome preference:', err.message); }
+    welcomeTimer = setInterval(function () {
+      if (window.TagScannerAuth.getSession()) { stopWelcomeReminder(); return; }
+      if (!canShowWelcome()) return;
+      browsingTime += 1000;
+      if (browsingTime >= 60000) {
+        clearInterval(welcomeTimer);
+        welcomeTimer = null;
+        showWelcome();
+      }
+    }, 1000);
   }
 });

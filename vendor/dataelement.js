@@ -2,7 +2,6 @@ var _tsA_de = (window.parent && window.parent.TagScannerAnalytics) || window.Tag
 if (_tsA_de) _tsA_de.page('TagScanner:Data Elements', { events: 'event12' });
 
 var de_details_node = document.getElementById('dataelement_details');
-var dataElementsExportRows = null; // filled when table is built, used by Export CSV
 if (de_details_node) {
   var de_value = sessionStorage.getItem('_satellite._container.dataElements');
   if (!de_value || de_value.trim() === '') {
@@ -599,7 +598,6 @@ if (de_details_node) {
       customCodeInfo: customCodeInfo
     });
   }
-  dataElementsExportRows = rowsData;
 
   function deepScanOnlyInMerged(merged, base) {
     var out = [];
@@ -1350,7 +1348,7 @@ if (de_details_node) {
               if (!session) {
                 explainBox.innerHTML = window.TagScannerAuth.renderSignInBox(
                   'Sign in to use AI Explain',
-                  'AI-powered code explanation requires a Google account.'
+                  'Sign in with email or Google for AI-powered code explanation.'
                 );
                 explainBox.style.display = 'block';
                 window.TagScannerAuth.attachSignInBox(explainBox, function () {
@@ -1719,7 +1717,6 @@ if (de_details_node) {
         }
       }
     }
-    dataElementsExportRows = rowsData;
     syncDeTableFilterClasses();
     var mainRowsAfter = Array.from(tbody.querySelectorAll('tr.data-displayed'));
     var visibleAfter = mainRowsAfter.filter(function (r) {
@@ -1925,73 +1922,6 @@ if (de_details_node) {
   }
 
   // Optional sort (by column index) – can be wired to header clicks like rule.js
-}
-
-var download_button = document.getElementsByClassName('download-button');
-if (download_button[0]) {
-  download_button[0].innerHTML = '';
-  var exportBtn = document.createElement('button');
-  exportBtn.className = 'btn btn-success btn-sm';
-  exportBtn.innerHTML = '<i class="fas fa-file-csv"></i> Export CSV';
-  exportBtn.onclick = function () {
-    var rows = dataElementsExportRows;
-    if (!rows || rows.length === 0) {
-      alert('No data elements to export. Load a property first.');
-      return;
-    }
-    var _tsA = (window.parent && window.parent.TagScannerAnalytics) || window.TagScannerAnalytics;
-    if (_tsA) _tsA.track('Export:CSV:Data Elements', { pageName: 'TagScanner:Data Elements', events: 'event4', v5: 'CSV', c2: 'Export' });
-    function toCsvCell(val) {
-      return '"' + String(val == null ? '' : val).replace(/"/g, '""') + '"';
-    }
-    var deRaw = {};
-    try {
-      var rawStr = sessionStorage.getItem('_satellite._container.dataElements');
-      if (rawStr) deRaw = JSON.parse(rawStr) || {};
-    } catch (e) {}
-    var headers = ['#', 'Data Element Name', 'Type', 'Extension', 'Module Path', 'Storage Duration', 'Default Value', 'Clean Text', 'Force Lowercase', 'Settings JSON', 'Custom Code', 'Used in Rules', 'Used in Extensions', 'Used in Data Elements'];
-    var csvLines = [headers.map(toCsvCell).join(',')].concat(
-      rows.map(function (r, i) {
-        var raw = deRaw[r.name] || {};
-        var s = raw.settings || {};
-        var mp = raw.modulePath || '';
-        var extName = mp ? mp.split('/')[0] : (r.extensionLabel || '');
-        var storageDuration = s.storeDuration || s.storageDuration || s.storage_duration || '';
-        var defaultValue = (s.defaultValue !== undefined) ? s.defaultValue : '';
-        var cleanText = (s.cleanText !== undefined) ? (s.cleanText ? 'true' : 'false') : '';
-        var forceLower = (s.forceLowerCase !== undefined) ? (s.forceLowerCase ? 'true' : 'false') : '';
-        var settingsJson = '';
-        try {
-          var scopy = Object.assign({}, s);
-          if (typeof scopy.source === 'function') scopy.source = '[function]';
-          if (typeof scopy.source === 'string' && scopy.source.length > 500) scopy.source = scopy.source.slice(0, 500) + '\u2026[truncated]';
-          var sj = JSON.stringify(scopy);
-          settingsJson = sj.length > 2000 ? sj.slice(0, 2000) + '\u2026[truncated]' : sj;
-        } catch (e) {}
-        var info = r.customCodeInfo || { kind: 'none', text: '' };
-        var codeExport = info.kind === 'url' ? 'Hosted URL: ' + info.text : (info.text || '');
-        var ruleNames = (r.ruleNames || []).join('; ');
-        var extNames = (r.extensionNames || []).join('; ');
-        var deNames = (r.dataElementNames || []).join('; ');
-        return [i + 1, r.name, r.typeLabel, extName, mp, storageDuration, defaultValue, cleanText, forceLower, settingsJson, codeExport, ruleNames, extNames, deNames].map(toCsvCell).join(',');
-      })
-    );
-    var dePropName = sessionStorage.getItem('launch_property_name') || '';
-    var brandingPrefix = [
-      '"Exported by TagScanner v2.5.6 \u2014 Adobe Tags (Launch) Inspector"',
-      '"Property: ' + dePropName.replace(/"/g, '""') + ' | Generated: ' + new Date().toLocaleString() + '"',
-      '"tagscannerfeedback@gmail.com \u2014 Provided as-is. No affiliation with Adobe."',
-      '',
-    ].join('\r\n');
-    var csvContent = '\uFEFF' + brandingPrefix + '\r\n' + csvLines.join('\r\n');
-    var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    var a = document.createElement('a');
-    a.download = 'dataelements_export.csv';
-    a.href = window.URL.createObjectURL(blob);
-    a.click();
-    window.URL.revokeObjectURL(a.href);
-  };
-  download_button[0].appendChild(exportBtn);
 }
 
 var set_display = document.getElementById('set_display');

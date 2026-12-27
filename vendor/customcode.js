@@ -208,7 +208,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!session) {
               explanationDiv.innerHTML = window.TagScannerAuth.renderSignInBox(
                 'Sign in to use AI Explain',
-                'AI-powered code explanation requires a Google account.'
+                'Sign in with email or Google for AI-powered code explanation.'
               );
               explanationDiv.style.display = 'block';
               window.TagScannerAuth.attachSignInBox(explanationDiv, function () {
@@ -294,7 +294,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
       // Create CSV content
       const ccPropName = sessionStorage.getItem('launch_property_name') || '';
-      let csvContent = '"Exported by TagScanner v2.5.6 — Adobe Tags (Launch) Inspector"\r\n' +
+      let csvContent = '"Exported by TagScanner v2.5.7 — Adobe Tags (Launch) Inspector"\r\n' +
         '"Property: ' + ccPropName.replace(/"/g, '""') + ' | Generated: ' + new Date().toLocaleString() + '"\r\n' +
         '"tagscannerfeedback@gmail.com — Provided as-is. No affiliation with Adobe."\r\n\r\n' +
         'Data Element Name,Type,Extension,Found Names,Code\n';

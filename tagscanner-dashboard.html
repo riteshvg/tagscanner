@@ -1115,8 +1115,8 @@
             <label class="purge-scope-item">
               <input type="checkbox" class="purge-scope-check" value="rate_limits" checked />
               <div>
-                <div class="purge-scope-label"><i class="fas fa-tachometer-alt" style="color:#f6c23e;margin-right:5px"></i>Rate Limits &amp; Beta Counts</div>
-                <div class="purge-scope-sublabel">Daily API quota counters and per-user beta chat counts. Real users would inherit tester quota usage.</div>
+                <div class="purge-scope-label"><i class="fas fa-tachometer-alt" style="color:#f6c23e;margin-right:5px"></i>Rate Limits &amp; Chat Counts</div>
+                <div class="purge-scope-sublabel">Daily API quota counters and per-user chat counts. Real users would inherit tester quota usage.</div>
               </div>
             </label>
             <label class="purge-scope-item">
@@ -1681,12 +1681,13 @@
         var tok=tot?'<strong>'+fmtTok(tot)+'</strong><br><span style="font-size:10px;color:#9ca3af">'+fmtTok(s.totalInputTokens||0)+' in / '+fmtTok(s.totalOutputTokens||0)+' out</span>':'<span style="color:#d1d5db">—</span>';
         return '<tr data-uid="'+esc(u.userId||'')+'" style="cursor:pointer"><td><div class="user-name-cell">'+av+'<span style="font-weight:600">'+name+'</span></div></td>'+
           '<td style="white-space:nowrap">'+email+'<button class="copy-btn" data-copy="'+email+'" title="Copy email"><i class="fas fa-copy"></i></button></td>'+
+          '<td style="color:'+(u.welcomeEmailStatus==='accepted'?'#059669':'#6b7280')+'">'+(u.welcomeEmailStatus==='accepted'?'true':'false')+'</td>'+
           '<td>'+act+'</td><td>'+propsHtml+'</td><td>'+sitesHtml+'</td>'+
           '<td style="white-space:nowrap;font-size:12px">'+last+'</td><td>'+tok+'</td>'+
           '<td style="font-size:12px;color:#6b7280;white-space:nowrap">'+joined+'</td>'+
           '<td style="white-space:nowrap">'+buildLimitCell(u)+'</td></tr>';
       }).join('');
-      wrap.innerHTML='<table class="data-table"><thead><tr><th>User</th><th>Email</th><th>Activity</th><th>Properties</th><th>Websites</th><th>Last Active</th><th>Tokens</th><th>Joined</th><th>AI Limit</th></tr></thead><tbody>'+rows+'</tbody></table>';
+      wrap.innerHTML='<table class="data-table"><thead><tr><th>User</th><th>Email</th><th title="True means SES accepted the welcome email; it does not confirm inbox delivery.">Welcome email sent</th><th>Activity</th><th>Properties</th><th>Websites</th><th>Last Active</th><th>Tokens</th><th>Joined</th><th>AI Limit</th></tr></thead><tbody>'+rows+'</tbody></table>';
       wrap.querySelectorAll('[data-copy]').forEach(function(btn) {
         btn.addEventListener('click', function() {
           navigator.clipboard.writeText(btn.getAttribute('data-copy')).then(function() {
@@ -2003,7 +2004,7 @@
       scan_cache:    { label: 'Scan Cache',              icon: 'fa-search',        color: '#4e73df' },
       chat_cache:    { label: 'Chat Cache',              icon: 'fa-comment',       color: '#36b9cc' },
       explain_cache: { label: 'Explain Cache',           icon: 'fa-code',          color: '#1cc88a' },
-      rate_limits:   { label: 'Rate Limits & Beta Counts', icon: 'fa-tachometer-alt', color: '#f6c23e' },
+      rate_limits:   { label: 'Rate Limits & Chat Counts', icon: 'fa-tachometer-alt', color: '#f6c23e' },
       queries:       { label: 'Query History',           icon: 'fa-history',       color: '#858796' }
     };
 

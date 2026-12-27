@@ -2606,21 +2606,14 @@ function sortTable(column) {
   showPage(1);
 }
 
-// Add Export CSV button for main rules table
-var download_button = document.getElementsByClassName('download-button');
-if (download_button && download_button.length > 0) {
-  // Remove any previous export links
-  download_button[0].innerHTML = '';
-  var exportBtn = document.createElement('button');
-  exportBtn.className = 'btn btn-success btn-sm';
-  exportBtn.innerHTML = '<i class="fas fa-file-csv"></i> Export CSV';
-  exportBtn.onclick = function () {
-    exportMainRulesTableToCSV();
-  };
-  download_button[0].appendChild(exportBtn);
-}
-
-function exportMainRulesTableToCSV() {
+async function exportMainRulesTableToCSV() {
+  try {
+    if (!await window.TagScannerAuth.requireSignIn()) return;
+  } catch (err) {
+    console.error('CSV sign-in failed:', err);
+    alert('CSV download failed: ' + err.message);
+    return;
+  }
   var _tsA = (window.parent && window.parent.TagScannerAnalytics) || window.TagScannerAnalytics;
   if (_tsA) _tsA.track('Export:CSV:Rules', { pageName: 'TagScanner:Rules', events: 'event4', v5: 'CSV', c2: 'Export' });
   var rulesRaw = sessionStorage.getItem('_satellite._container.rules');
@@ -2758,7 +2751,7 @@ function exportMainRulesTableToCSV() {
   var csvLines = [headers.map(toCsvCell).join(',')].concat(rows.map(function (r) { return r.map(toCsvCell).join(','); }));
   var rulesPropName = sessionStorage.getItem('launch_property_name') || '';
   var brandingPrefix = [
-    '"Exported by TagScanner v2.5.6 \u2014 Adobe Tags (Launch) Inspector"',
+    '"Exported by TagScanner v2.5.7 \u2014 Adobe Tags (Launch) Inspector"',
     '"Property: ' + rulesPropName.replace(/"/g, '""') + ' | Generated: ' + new Date().toLocaleString() + '"',
     '"tagscannerfeedback@gmail.com \u2014 Provided as-is. No affiliation with Adobe."',
     '',
@@ -3374,7 +3367,7 @@ function showCodeModal(title, code, extension) {
           if (!session) {
             explainBox.innerHTML = window.TagScannerAuth.renderSignInBox(
               'Sign in to use AI Explain',
-              'AI-powered code explanation requires a Google account.'
+              'Sign in with email or Google for AI-powered code explanation.'
             );
             explainBox.style.display = 'block';
             explainBtn.disabled = false;

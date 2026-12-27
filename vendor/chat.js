@@ -87,12 +87,12 @@
     bar.style.display = 'block';
     bar.className = remaining <= 2 ? (remaining <= 0 ? 'block' : 'warn') : '';
     if (remaining <= 0) {
-      bar.textContent = '0 / ' + BETA_LIMIT + ' questions left (beta)';
+      bar.textContent = '0 / ' + BETA_LIMIT + ' questions left';
       btnSend.disabled = true;
       chatInput.disabled = true;
-      chatInput.placeholder = 'Beta question limit reached for this property.';
+      chatInput.placeholder = 'Question limit reached for this property.';
     } else {
-      bar.textContent = remaining + ' / ' + BETA_LIMIT + ' questions left (beta)';
+      bar.textContent = remaining + ' / ' + BETA_LIMIT + ' questions left';
     }
   }
 
@@ -118,15 +118,6 @@
   var headerProp     = document.getElementById('chat-header-prop');
   var limitNote      = document.getElementById('chat-limit-note');
   var signinError    = document.getElementById('signin-error');
-  var betaBanner     = document.getElementById('beta-banner');
-  var betaBannerClose = document.getElementById('beta-banner-close');
-
-  if (betaBannerClose) {
-    betaBannerClose.addEventListener('click', function () {
-      betaBanner.style.display = 'none';
-      try { sessionStorage.setItem('ts_beta_banner_dismissed', '1'); } catch (e) {}
-    });
-  }
   var btnSignin      = document.getElementById('btn-signin');
 
   // ── Lambda call ────────────────────────────────────────────────────────────
@@ -1255,7 +1246,7 @@
         var s2 = window.parent.TagScannerAuth ? window.parent.TagScannerAuth.getSession() : (window.TagScannerAuth ? window.TagScannerAuth.getSession() : null);
         if (s2) setBetaCount(s2, pKey2, BETA_LIMIT);
         updateLimitBar(false, BETA_LIMIT);
-        appendBubble('assistant', '<span class="error-text">Beta question limit reached for this property (' + BETA_LIMIT + '/' + BETA_LIMIT + ').</span>');
+        appendBubble('assistant', '<span class="error-text">Question limit reached for this property (' + BETA_LIMIT + '/' + BETA_LIMIT + ').</span>');
         if (_tsA_c) _tsA_c.track('Chat:Limit:Beta', { pageName: 'TagScanner:Ask AI', events: 'event14', v9: 'Beta Limit Reached', c2: 'Ask AI' });
       } else if (msg.indexOf('Daily AI request limit') > -1) {
         limitNote.style.display = 'block';
@@ -1305,7 +1296,7 @@
     signinError.style.display = 'none';
 
     var auth = window.parent.TagScannerAuth || window.TagScannerAuth;
-    auth.signInWithGoogle()
+    auth.signIn()
       .then(function () {
         // Notify parent sidebar to flip Sign In → Sign Out
         if (window.parent && window.parent.TagScannerSidebar) {
@@ -1314,10 +1305,10 @@
         init();
       })
       .catch(function (e) {
-        signinError.textContent   = e.message || 'Sign-in failed.';
-        signinError.style.display = 'block';
+        signinError.textContent   = e.name === 'AbortError' ? '' : e.message || 'Sign-in failed.';
+        signinError.style.display = e.name === 'AbortError' ? 'none' : 'block';
         btnSignin.disabled        = false;
-        btnSignin.innerHTML       = '<i class="fas fa-sign-in-alt"></i> Sign in with Google';
+        btnSignin.innerHTML       = '<i class="fas fa-sign-in-alt"></i> Sign in with email or Google';
       });
   });
 
@@ -1368,11 +1359,9 @@
     loadChatState();
     restoreChatHistory();
 
-    // Show beta banner + limit bar for non-admin users
+    // Show the limit bar for non-admin users
     if (!session.isAdmin) {
       var propKey = propName + '#' + propEnv;
-      var dismissed = sessionStorage.getItem('ts_beta_banner_dismissed');
-      if (!dismissed && betaBanner) betaBanner.style.display = 'block';
       // Seed bar with locally cached count while we fetch the live limit
       updateLimitBar(false, getBetaCount(session, propKey));
       // Fetch the global limit set by admin and refresh the bar with the live value
@@ -1380,8 +1369,6 @@
         .then(function (cfg) {
           if (typeof cfg.chat_question_limit === 'number') {
             BETA_LIMIT = cfg.chat_question_limit;
-            var betaLimitEl = document.getElementById('beta-limit-value');
-            if (betaLimitEl) betaLimitEl.textContent = BETA_LIMIT;
             updateLimitBar(false, getBetaCount(session, propKey));
           }
         })

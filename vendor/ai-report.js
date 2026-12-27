@@ -234,8 +234,15 @@
     lastReport = text;
   }
 
-  function downloadPDF() {
+  async function downloadPDF() {
     if (!lastReport) return;
+    try {
+      if (!await window.TagScannerAuth.requireSignIn()) return;
+    } catch (err) {
+      console.error('PDF sign-in failed:', err);
+      alert('PDF download failed: ' + err.message);
+      return;
+    }
     var _tsA = (window.parent && window.parent.TagScannerAnalytics) || window.TagScannerAnalytics;
     if (_tsA) _tsA.track('Export:PDF:AI Report', { pageName: 'TagScanner:AI Report', events: 'event4', v5: 'PDF', c2: 'Export' });
     var propName = sessionStorage.getItem('launch_property_name') || 'Adobe Tags Property';

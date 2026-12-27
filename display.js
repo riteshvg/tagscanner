@@ -188,13 +188,16 @@ function autoWidth(ws, data) {
 
 // ── Main export ────────────────────────────────────────────────────────────
 
-function exportFullXlsx() {
+var exportFullXlsxRunning = false;
+
+async function exportFullXlsx() {
+  if (exportFullXlsxRunning) return;
+  TagScannerExport.clearNotice();
   if (typeof XLSX === 'undefined') {
-    alert('Excel library not loaded. Please reload the page and try again.');
+    TagScannerExport.showNotice('Excel library not loaded. Please reload the page and try again.', true);
     return;
   }
   var _tsA = (window.parent && window.parent.TagScannerAnalytics) || window.TagScannerAnalytics;
-  if (_tsA) _tsA.track('Export:XLSX:All', { pageName: 'TagScanner:Home', events: 'event4', v5: 'XLSX', c2: 'Export' });
 
   var rules = safeJson('_satellite._container.rules');
   var de    = safeJson('_satellite._container.dataElements');
@@ -205,11 +208,14 @@ function exportFullXlsx() {
              || Object.keys(ext).length > 0;
 
   if (!hasData) {
-    alert('No property data found. Please load a property first.');
+    TagScannerExport.showNotice('No property data found. Please load a property first.', true);
     return;
   }
 
   try {
+    exportFullXlsxRunning = true;
+    if (!await window.TagScannerAuth.requireSignIn()) return;
+    if (_tsA) _tsA.track('Export:XLSX:All', { pageName: 'TagScanner:Home', events: 'event4', v5: 'XLSX', c2: 'Export' });
     var rulesData = buildRulesSheet(rules);
     var deData    = buildDataElementsSheet(de);
     var extData   = buildExtensionsSheet(ext);
@@ -231,7 +237,7 @@ function exportFullXlsx() {
     var exportPropName = sessionStorage.getItem('launch_property_name') || '';
     var wsAbout = XLSX.utils.aoa_to_sheet([
       ['TagScanner', 'Adobe Tags (Launch) Inspector'],
-      ['Version', '2.5.6'],
+      ['Version', '2.5.7'],
       ['', ''],
       ['Property', exportPropName],
       ['Generated', new Date().toLocaleString()],
@@ -244,6 +250,9 @@ function exportFullXlsx() {
 
     // Use XLSX.write + manual blob download — more reliable in extension iframes
     // than XLSX.writeFile which may use an internal path that doesn't fire from nested frames
+    var hostedOption = document.getElementById('include-hosted-code');
+    var hosted = await TagScannerExport.includeHostedCode(wb, !!(hostedOption && hostedOption.checked));
+    var overflowCount = TagScannerExport.prepareWorkbook(wb);
     var wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
     var blob = new Blob([wbout], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -251,15 +260,18 @@ function exportFullXlsx() {
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = 'tagscanner_export.xlsx';
+    a.download = 'tagscanner_export' + (hosted.fetched > 0 ? '_include_custom_hosted_code' : '') + '.xlsx';
     document.body.appendChild(a);
     a.click();
+    TagScannerExport.showCompletion(overflowCount, hosted);
     setTimeout(function () {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     }, 100);
   } catch (e) {
     console.error('TagScanner export error:', e);
-    alert('Export failed: ' + e.message);
+    TagScannerExport.showNotice('Export failed: ' + e.message, true);
+  } finally {
+    exportFullXlsxRunning = false;
   }
 }

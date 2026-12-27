@@ -495,7 +495,14 @@
     showPage(1);
   }
 
-  function exportCSV() {
+  async function exportCSV() {
+    try {
+      if (!await window.TagScannerAuth.requireSignIn()) return;
+    } catch (err) {
+      console.error('CSV sign-in failed:', err);
+      alert('CSV download failed: ' + err.message);
+      return;
+    }
     var extObj = getExtensionObject();
     if (!extObj || Object.keys(extObj).length === 0) {
       alert('No extensions to export. Load a property first.');
@@ -758,16 +765,6 @@
     var nextBtn = document.getElementById('nextPage');
     if (prevBtn) prevBtn.addEventListener('click', function () { if (currentPage > 1) showPage(currentPage - 1); });
     if (nextBtn) nextBtn.addEventListener('click', function () { showPage(currentPage + 1); });
-
-    var downloadArea = document.querySelector('.ext-page-header .download-button');
-    if (downloadArea) {
-      downloadArea.innerHTML = '';
-      var exportBtn = document.createElement('button');
-      exportBtn.className = 'btn btn-success btn-sm';
-      exportBtn.innerHTML = '<i class="fas fa-file-csv"></i> Export CSV';
-      exportBtn.onclick = exportCSV;
-      downloadArea.appendChild(exportBtn);
-    }
 
     var table = document.getElementById('extension_details');
     if (table) {

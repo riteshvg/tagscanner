@@ -127,12 +127,6 @@
       background: #fef3c7; color: #92400e; border: 1px solid #fde68a;
       flex-shrink: 0;
     }
-    .badge-beta {
-      font-size: 8px; font-weight: 800; text-transform: uppercase;
-      letter-spacing: 0.5px; padding: 1px 6px; border-radius: 8px;
-      background: linear-gradient(135deg, #7c3aed, #4e73df); color: #fff;
-      flex-shrink: 0;
-    }
     .feature-desc {
       font-size: 11.5px; color: #6b7280; line-height: 1.5; margin: 0; flex: 1;
     }
@@ -191,7 +185,7 @@
   <!-- Hero -->
   <div class="hero">
     <div class="hero-eyebrow">Adobe Tags (Launch) Inspector</div>
-    <h1 class="hero-title">TagScanner <span>2.5.6</span></h1>
+    <h1 class="hero-title">TagScanner <span>2.5.7</span></h1>
     <p class="hero-subtitle">
       Inspect, audit, and understand your Adobe Tags property — from component relationships
       and size snapshots to AI-powered health reports and code explanations.
@@ -209,7 +203,6 @@
         <div class="feature-icon icon-purple"><i class="fas fa-brain"></i></div>
         <div class="feature-title">
           AI Health Scan
-          <span class="badge-beta">Beta</span>
         </div>
         <p class="feature-desc">
           Get an AI-generated health score (A–F), executive summary, critical issues, quick wins,
@@ -224,7 +217,6 @@
         <div class="feature-icon icon-purple"><i class="fas fa-code"></i></div>
         <div class="feature-title">
           Custom Code Explanation
-          <span class="badge-beta">Beta</span>
         </div>
         <p class="feature-desc">
           Select any data element or rule with custom code and get a plain-English breakdown —
@@ -239,7 +231,6 @@
         <div class="feature-icon icon-purple"><i class="fas fa-comment-dots"></i></div>
         <div class="feature-title">
           Ask AI
-          <span class="badge-beta">Beta</span>
         </div>
         <p class="feature-desc">
           Ask natural language questions about your Tags property — rules, data elements,
@@ -298,14 +289,18 @@
 
     <div class="feature-card">
       <div class="feature-icon icon-orange"><i class="fas fa-file-csv"></i></div>
-      <div class="feature-title">CSV Export</div>
+      <div class="feature-title">Excel Export</div>
       <p class="feature-desc">
-        Export all data elements, rules, and extensions — including custom code — to CSV
+        Sign in to export all data elements, rules, and extensions — including custom code — to Excel
         for offline analysis or documentation.
       </p>
-      <button id="export-all-csv-btn" class="btn btn-sm btn-outline-secondary" style="margin-top:10px;font-size:11.5px;">
+      <button id="export-all-csv-btn" class="btn btn-sm btn-outline-secondary" title="Sign-in required to download." style="margin-top:10px;font-size:11.5px;">
         <i class="fas fa-file-excel" style="margin-right:5px;"></i>Export Full Report (.xlsx)
       </button>
+      <label style="display:block;margin-top:10px;font-size:12px;">
+        <input type="checkbox" id="include-hosted-code" /> Include hosted custom code
+      </label>
+      <p style="font-size:11px;">Fetches Adobe-hosted scripts as text; never executes them.</p>
     </div>
 
     <div class="feature-card">
@@ -356,6 +351,8 @@
   </div>
 
   <script src="vendor/xlsx.full.min.js"></script>
+  <script src="vendor/export-workbook.js"></script>
+  <script src="vendor/auth.js"></script>
   <script src="display.js"></script>
 </body>
 </html>

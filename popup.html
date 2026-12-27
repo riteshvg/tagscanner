@@ -383,23 +383,27 @@
       <!-- Body -->
       <div style="padding:20px 24px;max-height:360px;overflow-y:auto;color:#cbd5e1;font-size:13px;line-height:1.6;">
         <div style="margin-bottom:14px;">
-          <div style="color:#f87171;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Bug Fixes</div>
+          <div style="color:#34d399;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Complete Excel Exports</div>
           <ul style="margin:0;padding-left:18px;color:#e2e8f0;">
-            <li>Fixed extension breaking sites without Adobe Tags (e.g. Redash) — no more <em>Uncaught TypeError: Cannot read properties of undefined</em> in the console</li>
-            <li>Removed debug console logs that were leaking into every page's DevTools</li>
+            <li>Export complete custom code and nested settings without the old 512 / 1,000-character cutoffs</li>
+            <li>Oversized values are preserved in an Overflow sheet, with an Instructions sheet explaining how to reconstruct them</li>
+            <li>Use Excel icons for full-property or Rules, Data Elements and Extensions exports; component CSV buttons have been removed</li>
+            <li>Optionally include Adobe-hosted custom code, with source URLs and retrieval status; downloaded code is never executed</li>
           </ul>
         </div>
         <div style="margin-bottom:14px;">
-          <div style="color:#34d399;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Navigation &amp; Layout</div>
+          <div style="color:#0ea5e9;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Sign-In &amp; Accounts</div>
           <ul style="margin:0;padding-left:18px;color:#e2e8f0;">
-            <li>Sidebar reorganised into three logical groups: Inspect, Analyse, AI</li>
-            <li>Scanned website hostname now shown in the topbar</li>
+            <li>Browse and inspect without an account; sign in with Google or an emailed six-digit code for downloads and AI features</li>
+            <li>Requested downloads resume after sign-in; Cancel leaves browsing available without downloading</li>
+            <li>Stay signed in for up to 30 days in the same browser profile, unless you sign out or clear storage</li>
           </ul>
         </div>
         <div>
-          <div style="color:#a78bfa;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Analytics &amp; Reliability</div>
+          <div style="color:#f87171;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Reliability</div>
           <ul style="margin:0;padding-left:18px;color:#e2e8f0;">
-            <li>Adobe Analytics enabled for a better experience and improved error handling</li>
+            <li>Monitor has been removed; on-demand AI Health Scan remains available</li>
+            <li>Sites without Adobe Tags no longer trigger the previous undefined-property error, and page-console debug logs have been removed</li>
           </ul>
         </div>
       </div>

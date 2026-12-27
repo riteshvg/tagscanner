@@ -38,7 +38,7 @@ function backend(send, options = {}) {
       return require(name);
     },
     process: { env: { ADMIN_EMAIL: admin.email, BEDROCK_MODEL_ID: 'amazon.nova-lite-v1:0', ...options.env } },
-    exports: {}, console: { log() {}, error() {} }, URL, Buffer, TextEncoder,
+    exports: {}, __dirname: path.join(root, 'lambda'), console: { log() {}, error() {} }, URL, Buffer, TextEncoder,
     setTimeout: callback => callback(), AbortSignal
   });
   vm.runInContext(lambda, context);
@@ -143,10 +143,27 @@ for (const provider of ['Google', 'email']) {
       assert.match(format, /Excel/);
       assert.match(format, /Health Scans/);
       assert.match(format, /history/i);
-      assert.match(format, /30 days/);
-      assert.match(format, /sign out/);
+      assert.match(format, /Thank you for downloading TagScanner!/);
+      assert.match(format, /share it with colleagues/);
+      assert.match(format, /honest rating or comment/);
+      assert.match(format, /https:\/\/chromewebstore\.google\.com\/detail\/tagscanner\/mhejdbndckkddicchjjbaehfbmjjlmjn/);
+      assert.match(format, /Ritesh Gupta/);
+      assert.match(format, /Developer/);
+      assert.match(format, /The Learning Project/);
+      assert.match(format, /www\.thelearningproject\.in/);
+      assert.doesNotMatch(format, /Your sign-in|30 days|Signing out/);
     }
-    assert.doesNotMatch(body.Html.Data, /<(img|script|iframe)\b/i);
+    assert.doesNotMatch(body.Html.Data, /<(script|iframe)\b|<img\b[^>]*src=["']https?:/i);
+    assert.match(body.Html.Data, /<img src="cid:tagscanner-icon" width="32" height="32" alt="TagScanner icon"/);
+    assert.deepEqual([...new Set([...body.Html.Data.matchAll(/font-size:([^;"]+)/g)].map(match => match[1]))], ['16px']);
+    assert.deepEqual([...new Set([...body.Html.Data.matchAll(/line-height:([^;"]+)/g)].map(match => match[1]))], ['1.6']);
+    const attachments = app.emails[0].Content.Simple.Attachments;
+    assert.equal(attachments.length, 1);
+    assert.equal(attachments[0].ContentId, 'tagscanner-icon');
+    assert.equal(attachments[0].ContentDisposition, 'INLINE');
+    assert.equal(attachments[0].ContentType, 'image/png');
+    assert.equal(attachments[0].ContentTransferEncoding, 'BASE64');
+    assert.deepEqual(Buffer.from(attachments[0].RawContent.data), fs.readFileSync(path.join(root, 'images/tagscanner_32x32.png')));
     const createdAt = app.users.get(identity.id).createdAt;
     await signIn();
     assert.equal(app.emails.length, 1);

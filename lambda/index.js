@@ -60,6 +60,7 @@ const {
 const nodeCrypto = require('node:crypto');
 const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
 const createEmailAuth = require('./email-auth');
+const TAGSCANNER_ICON = require('node:fs').readFileSync(`${__dirname}/tagscanner-icon.png`);
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
@@ -1494,7 +1495,8 @@ async function sendWelcomeEmail(userId, email) {
   }
 
   const text = [
-    'Welcome to TagScanner!',
+    'Thank you for downloading TagScanner!',
+    "I'm grateful you've chosen TagScanner to explore and audit your Adobe Tags property.",
     'Your account is ready and your email is verified. No further confirmation is needed.',
     '',
     'Explore your Adobe Tags property:',
@@ -1507,36 +1509,50 @@ async function sendWelcomeEmail(userId, email) {
     'Get started: open TagScanner on a page with Adobe Tags, inspect the property, then download a report or run an AI Health Scan.',
     'Browsing is available without an account. Downloads, AI features and account history require sign-in; existing AI usage limits apply.',
     '',
-    'You stay signed in on this browser profile for up to 30 days unless you sign out or clear extension data.',
-    'Signing out requires you to sign in again next time. Your account and stored history are not deleted.',
+    'Help others discover TagScanner:',
+    'If TagScanner is useful to you, please share it with colleagues or leave an honest rating or comment on the Google Chrome Web Store.',
+    'Share TagScanner or leave a rating or comment: https://chromewebstore.google.com/detail/tagscanner/mhejdbndckkddicchjjbaehfbmjjlmjn',
+    '',
+    'Thank you,',
+    'Ritesh Gupta',
+    'Developer',
+    'The Learning Project',
+    'www.thelearningproject.in',
     '',
     'Questions or feedback? Contact tagscannerfeedback@gmail.com.',
     'TagScanner is not affiliated with or endorsed by Adobe.',
   ].join('\n');
   const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Welcome to TagScanner</title></head>
-<body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;color:#374151;">
+<body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#374151;">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;">
-<tr><td bgcolor="#1e293b" style="padding:24px 28px;color:#61dafb;font-size:24px;font-weight:bold;">TagScanner</td></tr>
-<tr><td style="padding:28px;">
-<h1 style="margin:0 0 16px;color:#111827;font-size:24px;">Your account is ready</h1>
-<p style="font-size:15px;line-height:1.6;">Welcome! Your email is verified. No further confirmation is needed.</p>
-<h2 style="font-size:18px;color:#111827;margin:24px 0 12px;">Explore your Adobe Tags property</h2>
-<ul style="padding-left:20px;font-size:14px;line-height:1.7;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;text-align:left;">
+<tr><td bgcolor="#1e293b" style="padding:24px 28px;">
+<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+<td width="44" valign="middle"><img src="cid:tagscanner-icon" width="32" height="32" alt="TagScanner icon" style="display:block;border:0;"></td>
+<td valign="middle" style="font-family:Arial,Helvetica,sans-serif;color:#61dafb;font-size:16px;line-height:1.6;font-weight:bold;">TagScanner</td>
+</tr></table></td></tr>
+<tr><td style="padding:28px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;text-align:left;">
+<h1 style="margin:0 0 16px;color:#111827;font-size:16px;line-height:1.6;">Thank you for downloading TagScanner!</h1>
+<p style="margin:0 0 16px;font-size:16px;line-height:1.6;">I'm grateful you've chosen TagScanner to explore and audit your Adobe Tags property.</p>
+<p style="margin:0 0 16px;font-size:16px;line-height:1.6;">Your account is ready and your email is verified. No further confirmation is needed.</p>
+<h2 style="font-size:16px;line-height:1.6;color:#111827;margin:24px 0 12px;">Explore your Adobe Tags property</h2>
+<ul style="margin:0 0 16px;padding-left:20px;font-size:16px;line-height:1.6;">
 <li><strong>Inspect your property:</strong> Rules, Data Elements, Extensions, captured custom code and settings.</li>
 <li><strong>Excel reports:</strong> Complete exports with optional Adobe-hosted custom code.</li>
 <li><strong>AI assistance:</strong> Health Scans, plain-English custom code explanations and questions about your property.</li>
 <li><strong>Analysis history:</strong> Review your past AI results.</li>
 <li><strong>Search and Flow:</strong> Explore variable references and component dependencies.</li>
 </ul>
-<h2 style="font-size:18px;color:#111827;margin:24px 0 12px;">Get started</h2>
-<p style="font-size:14px;line-height:1.6;">Open TagScanner on a page with Adobe Tags, inspect the property, then download a report or run an AI Health Scan.</p>
-<p style="font-size:13px;line-height:1.6;">Browsing works without an account. Downloads, AI features and account history require sign-in; existing AI usage limits apply.</p>
-<h2 style="font-size:18px;color:#111827;margin:24px 0 12px;">Your sign-in</h2>
-<p style="font-size:13px;line-height:1.6;">You stay signed in on this browser profile for up to <strong>30 days</strong>, unless you sign out or clear extension data. After signing out, sign in again next time. Your account and stored history are not deleted.</p>
+<h2 style="font-size:16px;line-height:1.6;color:#111827;margin:24px 0 12px;">Get started</h2>
+<p style="margin:0 0 16px;font-size:16px;line-height:1.6;">Open TagScanner on a page with Adobe Tags, inspect the property, then download a report or run an AI Health Scan.</p>
+<p style="margin:0 0 16px;font-size:16px;line-height:1.6;">Browsing works without an account. Downloads, AI features and account history require sign-in; existing AI usage limits apply.</p>
+<h2 style="font-size:16px;line-height:1.6;color:#111827;margin:24px 0 12px;">Help others discover TagScanner</h2>
+<p style="margin:0 0 16px;font-size:16px;line-height:1.6;">If TagScanner is useful to you, please share it with colleagues or leave an honest rating or comment on the Google Chrome Web Store.</p>
+<p style="margin:0 0 16px;font-size:16px;line-height:1.6;"><a href="https://chromewebstore.google.com/detail/tagscanner/mhejdbndckkddicchjjbaehfbmjjlmjn" style="color:#0369a1;font-weight:bold;">Share TagScanner</a><br><a href="https://chromewebstore.google.com/detail/tagscanner/mhejdbndckkddicchjjbaehfbmjjlmjn" style="color:#0369a1;font-weight:bold;">Leave a rating or comment</a></p>
+<p style="margin:24px 0 0;font-size:16px;line-height:1.6;">Thank you,<br><strong>Ritesh Gupta</strong><br>Developer<br>The Learning Project<br><a href="https://www.thelearningproject.in" style="color:#0369a1;">www.thelearningproject.in</a></p>
 </td></tr>
-<tr><td style="padding:20px 28px;border-top:1px solid #e5e7eb;color:#6b7280;font-size:12px;line-height:1.6;">Questions or feedback? <a href="mailto:tagscannerfeedback@gmail.com" style="color:#0369a1;">tagscannerfeedback@gmail.com</a><br>TagScanner is not affiliated with or endorsed by Adobe.</td></tr>
+<tr><td style="padding:20px 28px;border-top:1px solid #e5e7eb;font-family:Arial,Helvetica,sans-serif;color:#6b7280;font-size:16px;line-height:1.6;text-align:left;">Questions or feedback? <a href="mailto:tagscannerfeedback@gmail.com" style="color:#0369a1;">tagscannerfeedback@gmail.com</a><br>TagScanner is not affiliated with or endorsed by Adobe.</td></tr>
 </table></td></tr></table></body></html>`;
 
   let status = 'accepted';
@@ -1545,8 +1561,16 @@ async function sendWelcomeEmail(userId, email) {
       FromEmailAddress: EMAIL_AUTH_FROM,
       Destination: { ToAddresses: [email] },
       Content: { Simple: {
-        Subject: { Data: 'Welcome to TagScanner - your account is ready', Charset: 'UTF-8' },
+        Subject: { Data: 'Welcome to TagScanner - thank you for downloading', Charset: 'UTF-8' },
         Body: { Text: { Data: text, Charset: 'UTF-8' }, Html: { Data: html, Charset: 'UTF-8' } },
+        Attachments: [{
+          FileName: 'tagscanner-icon.png',
+          RawContent: TAGSCANNER_ICON,
+          ContentDisposition: 'INLINE',
+          ContentId: 'tagscanner-icon',
+          ContentType: 'image/png',
+          ContentTransferEncoding: 'BASE64',
+        }],
       } },
     }), { abortSignal: AbortSignal.timeout(5000) });
   } catch (err) {

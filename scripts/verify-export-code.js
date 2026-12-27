@@ -19,6 +19,40 @@ const csvStart = ruleScript.indexOf('async function exportMainRulesTableToCSV()'
 const csvEnd = ruleScript.indexOf('// True if string looks like a Launch data element ID', csvStart);
 assert.ok(csvStart >= 0 && csvEnd > csvStart);
 
+test('updated release notes appear after an earlier version was dismissed and each close control remembers dismissal', () => {
+  const start = popupScript.indexOf('// Show release notes once per version');
+  const end = popupScript.indexOf('(async () => {', start);
+  assert.ok(start >= 0 && end > start);
+  const script = popupScript.slice(start, end);
+  const version = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8')).version;
+  const key = 'ts_release_notes_shown_v' + version.replace(/\./g, '_');
+  for (const closeControl of ['release-notes-close', 'release-notes-close-footer', 'release-notes-modal']) {
+    const storage = { ts_release_notes_shown_v2_5_6: true };
+    const nodes = {};
+    for (const id of ['release-notes-modal', 'release-notes-close', 'release-notes-close-footer']) {
+      nodes[id] = { style: { display: 'none' }, handlers: {},
+        addEventListener(event, callback) { this.handlers[event] = callback; } };
+    }
+    const context = vm.createContext({
+      chrome: { storage: { local: {
+        get(requestedKey, callback) { callback({ [requestedKey]: storage[requestedKey] }); },
+        set(values) { Object.assign(storage, values); }
+      } } },
+      document: { getElementById: id => nodes[id] }
+    });
+    vm.runInContext(script, context);
+    const modal = nodes['release-notes-modal'];
+    assert.equal(modal.style.display, 'flex');
+    modal.handlers.click({ target: nodes['release-notes-close-footer'] });
+    assert.equal(modal.style.display, 'flex', 'clicking inside the modal does not dismiss it');
+    nodes[closeControl].handlers.click({ target: modal });
+    assert.equal(modal.style.display, 'none');
+    assert.equal(storage[key], true);
+    vm.runInContext(script, context);
+    assert.equal(modal.style.display, 'none', 'dismissed notes do not reopen');
+  }
+});
+
 function exportContext(data) {
   const downloads = [];
   const alerts = [];

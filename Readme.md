@@ -1,4 +1,4 @@
-# TagScanner 2.5.6
+# TagScanner 2.5.7
 
 TagScanner is a Chrome extension that gives Adobe Tags (Launch / Data Collection) implementers a deep, instant view into their deployed property — without leaving the browser.
 
@@ -27,11 +27,24 @@ TagScanner reads your active Adobe Tags container directly from the page and sur
 - **Ask AI** — conversational interface to ask questions about your specific property (e.g. "which rules fire on every page?", "are there any unused data elements?")
 - **AI Query History** — review past AI responses and re-open them at any time
 
+The Monitor beta has been removed. AI Health Scan remains available on demand; automatic deployment monitoring and simulated deployments are no longer offered.
+
 ### Export & Documentation
+- **Sign-in Required for Downloads** — browse and inspect anonymously; Excel, PDF, and remaining legacy downloads require email or Google sign-in. The requested download resumes after successful sign-in; cancelling leaves browsing available without downloading or fetching hosted code.
 - **PDF Export** — download a complete implementation summary as a PDF
-- **CSV Export** — export component details for use in spreadsheets or reports
-- **Full Excel Report** — preserves complete custom code and settings for rules, data elements, and extensions, without preview truncation. Excel cells support up to 32,767 characters; larger values cause an explicit export error instead of being shortened. Use the Rules CSV export for rule settings beyond that limit (spreadsheet applications may still impose their own limits when opening CSV files).
+- **Excel Export** — export component details for use in spreadsheets or reports
+- **Full Excel Report** — preserves complete custom code and settings for rules, data elements, and extensions, without preview truncation. Values exceeding Excel's 32,767-character cell limit are stored as numbered parts in an Overflow sheet; the original cell contains a reference. Excel exports show in-app notices, not browser alerts: success notices disappear after 8 seconds and warnings/errors after 12 seconds. Retrieval-progress notices remain until completion; notices can also be dismissed manually.
+- **Toolbar Excel Export** — the Rules Summary sheet shows a Yes/No custom-code indicator. Actual source is in the Rule Components sheet's Code Snippet column, with complete nested settings in Other Settings.
+- **Component Excel Exports** — Rules, Data Elements, and Extensions offer only Excel export icons; their CSV buttons have been removed. The toolbar and component export icons have descriptive tooltips and accessible labels, and align beside the hosted-code option where available. These workbooks use the same columns as the toolbar full report, with only the relevant component sheets plus About, Instructions, and Overflow when needed. Rules and Data Elements also offer Include hosted custom code, with the same provenance, failure reporting, and filename suffix as the full export. Exports include all loaded component data, not only the current filtered or paginated view.
+- **Export Instructions** — both Excel exporters include an Instructions sheet explaining the code/settings columns, external source URLs, retrieval status, and lossless Overflow reconstruction.
+- **Include Hosted Custom Code** — opt in using the checkbox beside either Excel export. The extension fetches external Code Snippet references as UTF-8 text and never executes them. Only HTTPS `.js` URLs on `assets.adobedtm.com` are allowed; credentials and redirects are disabled. Every distinct URL is attempted, with up to three concurrent requests. Retrieval is limited to 10 seconds and 2 MiB per script. Duplicate URLs are fetched once per export.
 - **Clipboard Copy** — copy any table directly for use in presentations or documentation
+
+To reconstruct an oversized value, select Overflow rows with the same Reference and concatenate their Content in numeric Part order **without adding separators or line breaks** in a text editor or script. Source Sheet and Source Cell identify the original location; Original Length records the original JavaScript string length (UTF-16 code units). Parts preserve whitespace and keep Unicode surrogate pairs together.
+
+Hosted-code exports retain the captured URL in Source URL, report success/failure in Hosted Code Status, and record successful retrieval time in Retrieved At (UTC). Successful retrieval puts the complete downloaded text in Code Snippet (or Overflow). Failures retain the URL without substituting partial code and produce an in-app warning even when the workbook downloads. With the checkbox off, no hosted scripts are fetched. Retrieved scripts may contain minification or Adobe loader wrappers, and reflect the URL's response at export time, not necessarily the script loaded earlier on the page. No Lambda update or additional extension permissions are needed.
+
+Excel filenames include `_include_custom_hosted_code` when at least one hosted script is successfully included. The suffix is omitted if no hosted code was retrieved; use Hosted Code Status to check for partial failures.
 
 ### Developer Tools
 - **Search** — global search across all rules, data elements, and extensions
@@ -39,11 +52,14 @@ TagScanner reads your active Adobe Tags container directly from the page and sur
 - **Data Element References** — see exactly which rules reference each data element
 
 ### User Experience
+- **Dismissible Notifications** — delayed sign-in reminders, sign-in success, and export notifications all have an accessible close button. The sign-in reminder auto-dismisses after 12 seconds and remembers dismissal. Export auto-dismiss timers remain unchanged; closing retrieval progress hides the notification without cancelling the export.
 - **Interactive Tours** — built-in guided tour for first-time users
 - **Table Sorting** — click any column header to sort
 
 ### Administrator Dashboard
 Both `tagscanner-dashboard.html` and the extension's Activity Dashboard show application-wide DynamoDB activity, following all query pages rather than just the administrator's latest 50 records. The standalone page must be served with `vendor/dashboard-data.js`. Deploy `lambda/index.js` together with the dashboard updates; the new `adminActivity` endpoint uses the existing administrator authorization and DynamoDB Scan permission.
+
+The standalone dashboard's Users table includes **Welcome email sent**: `true` when the stored `welcomeEmailStatus` is `accepted`, and `false` for pending, sending, failed, or absent status (including pre-existing and anonymous accounts). This indicates SES acceptance, not confirmed inbox delivery. The deployed Users API already returns this status, so adding the column requires no further Lambda change.
 
 Totals reconcile visits, scans, explains, chats, and other recorded types. All retained records and administrator activity are included by default; period and signed-in-administrator filters apply to Overview, cost, activity and feedback, plus Questions on the standalone dashboard. Users show all-retained activity and distinguish anonymous devices from registered accounts; identity counts are not unique-person counts. The administrator filter matches the stored email and cannot identify unattributed anonymous testing.
 
@@ -64,9 +80,30 @@ Once installed:
 
 ---
 
-## AI Features — Sign In
+## Optional Sign-In
 
-AI features require a free Google sign-in to prevent abuse. Your property data is analysed securely and never stored beyond what is needed to serve your request. Results are cached briefly to improve response times for shared properties.
+Installation, reinstallation and opening TagScanner do not immediately show a sign-in invitation. Instead, signed-out users may see a small, non-blocking reminder after 60 seconds of foreground browsing with a detected property. Time while hidden, without a detected property, or with the refresh/release-notes dialogs open does not count. Starting sign-in (including the download gate in an iframe) cancels the reminder for that app session. The reminder has Sign in and a close button, auto-dismisses after 12 seconds, and remembers dismissal on this browser profile so it is not repeatedly shown.
+
+Users can sign in from the sidebar or when requesting a download. The sign-in dialog offers **Cancel**, which closes it without completing the requested download or AI action. Inspecting properties does not require an account. Downloads, AI features and account history require sign-in; existing AI consent and usage limits remain unchanged.
+
+Sign-in retains the browser's existing anonymous device ID and Analytics ECID. An authenticated session ping lets the administrator dashboard associate earlier anonymous visits with a known account on the same device, including when sign-in starts from the toolbar download. Devices associated with multiple accounts are not automatically merged. Export events include the signed-in identity; they remain in Adobe Analytics, not the DynamoDB activity table. This does not identify other devices or rewrite historical Analytics events.
+
+Sign in with Google or any email address using a six-digit code. Email codes expire after ten minutes, are single-use, and allow at most five verification attempts. Sending is limited to one request per minute and five requests per address per UTC day, twenty per IP per day, and five hundred globally per day. Verification is limited to fifty attempts per IP per day. Unverified addresses never create authenticated sessions. Google and email sign-ins use separate user IDs; existing Google history is not automatically merged with an email account.
+
+Sessions persist in this browser profile for up to 30 days from sign-in, including after closing and reopening TagScanner. Reopening does not extend the expiry. Signing out or clearing extension storage removes the local session; the next account feature or download requires sign-in again. Signing out does not delete the account or history, and currently does not revoke the server-side token.
+
+New Google and verified-email accounts receive a branded welcome email after a session is successfully created, covering property inspection, Excel exports, AI Health Scans, code explanations, Ask AI, history, Variable Search and Flow. The HTML has a matching plain-text version and no remote images or tracking. The existing SES sender and permissions are reused. An atomic pending-to-sending claim prevents repeat welcomes on subsequent or concurrent sign-ins; pre-existing accounts do not receive a new-account email. Existing account creation dates are preserved. Welcome sending is bounded to five seconds; failures are logged and recorded without blocking sign-in. Failed or uncertain sends are not automatically retried, to avoid duplicate emails.
+
+### Email Sign-In Backend Setup
+
+Email sign-in needs both the updated extension and Lambda. It remains unavailable until AWS email sending is configured; skipping and Google sign-in remain available.
+
+1. Verify the sender address or domain in **AWS SES in the Lambda region**. For Cloudflare DNS, add each SES DKIM record under **DNS > Records** as a CNAME: SES Name goes in Name, SES Value goes in Target, Proxy status is **DNS only**, and TTL is Auto. Add custom MAIL FROM MX/TXT records only at the SES-specified subdomain, without replacing existing mail records. Request SES production access to send codes to arbitrary addresses; sandbox accounts can only send to verified recipients.
+2. Set Lambda `EMAIL_AUTH_FROM` to that verified sender and `EMAIL_AUTH_SECRET` to a cryptographically random secret of at least 32 characters. Keep the secret in server configuration, never in the extension or committed files.
+3. Allow the Lambda role `ses:SendEmail` for the verified identity, restricted to the chosen sender. If the identity has a default SES configuration set, also include its configuration-set ARN in the policy's Resource list; otherwise sending can fail with `AccessDeniedException` even when the identity is allowed. Keep its existing DynamoDB permissions for `RATE_TABLE`, `USERS_TABLE`, and `SESSIONS_TABLE`; email challenges and rate counters use the existing `RATE_TABLE` with TTL cleanup. Expiry is also checked explicitly, so authentication does not depend on timely DynamoDB cleanup.
+4. Deploy `lambda/index.js`, `lambda/email-auth.js`, and the updated dependencies together. Existing `ALLOWED_EMAILS` and `ADMIN_EMAIL` settings also apply to verified email accounts.
+
+The new endpoints are `emailAuthRequest` and `emailAuthVerify`. Codes are delivered directly by SES, not an AI model; sending incurs SES and DynamoDB charges. Emails include a branded HTML layout with a selectable code, expiry/security instructions, and a matching plain-text fallback. They contain no remote images or tracking resources. Delivery/configuration failures are shown explicitly rather than reporting successful sign-in.
 
 ---
 

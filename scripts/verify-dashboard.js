@@ -13,7 +13,7 @@ const lambda = read('lambda/index.js');
 const admin = { userId: 'admin', email: 'admin@example.test', name: 'Admin', expiresAt: 9999999999 };
 const plain = value => JSON.parse(JSON.stringify(value));
 
-function backend(send) {
+function backend(send, options = {}) {
   function command(kind) {
     return class { constructor(input) { this.kind = kind; this.input = input; } };
   }
@@ -27,11 +27,19 @@ function backend(send) {
       if (name === '@aws-sdk/client-dynamodb') return { DynamoDBClient: class {} };
       if (name === '@aws-sdk/client-bedrock-runtime') return { BedrockRuntimeClient: class {}, InvokeModelCommand: command('InvokeModelCommand') };
       if (name === '@aws-sdk/client-sns') return { SNSClient: class {}, PublishCommand: command('PublishCommand') };
+      if (name === '@aws-sdk/client-sesv2') return {
+        SESv2Client: class { send(command, config) {
+          if (!options.sendEmail) throw new Error('Unexpected SES call');
+          return options.sendEmail(command, config);
+        } },
+        SendEmailCommand: command('SendEmailCommand'),
+      };
+      if (name === './email-auth') return require(path.join(root, 'lambda/email-auth.js'));
       return require(name);
     },
-    process: { env: { ADMIN_EMAIL: admin.email, BEDROCK_MODEL_ID: 'amazon.nova-lite-v1:0' } },
+    process: { env: { ADMIN_EMAIL: admin.email, BEDROCK_MODEL_ID: 'amazon.nova-lite-v1:0', ...options.env } },
     exports: {}, console: { log() {}, error() {} }, URL, Buffer, TextEncoder,
-    setTimeout: callback => callback()
+    setTimeout: callback => callback(), AbortSignal
   });
   vm.runInContext(lambda, context);
   return context;
@@ -42,6 +50,170 @@ function metrics() {
   vm.runInContext(shared, context);
   return context.TagScannerDashboardData;
 }
+
+test('Google sign-in preserves its verified identity and existing session issuance', async () => {
+  const writes = [];
+  const context = backend(async command => {
+    assert.equal(command.kind, 'PutCommand');
+    writes.push(plain(command.input));
+    return {};
+  });
+  context.fetch = async () => ({
+    ok: true, json: async () => ({ id: 'google-user', email: admin.email, name: 'Admin', verified_email: true }),
+  });
+  const response = await context.handleAuth({ googleAccessToken: 'test-token' }, null);
+  const data = JSON.parse(response.body);
+  assert.equal(response.statusCode, 200);
+  assert.equal(data.userId, 'google-user');
+  assert.equal(data.isAdmin, true);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1].TableName, 'tagscanner_sessions');
+  assert.equal(writes[1].Item.sessionToken, data.sessionToken);
+});
+
+function welcomeBackend(options = {}) {
+  const users = new Map();
+  const sessions = [];
+  const emails = [];
+  let sessionUnavailable = false;
+  function conditional() {
+    const err = new Error('Condition failed');
+    err.name = 'ConditionalCheckFailedException';
+    throw err;
+  }
+  const context = backend(async command => {
+    const input = command.input;
+    if (input.TableName === 'tagscanner_sessions') {
+      if (sessionUnavailable) throw new Error('Session database unavailable');
+      assert.equal(command.kind, 'PutCommand');
+      sessions.push(plain(input.Item));
+      return {};
+    }
+    assert.equal(input.TableName, 'tagscanner_users');
+    if (command.kind === 'PutCommand') {
+      assert.equal(input.ConditionExpression, 'attribute_not_exists(userId)');
+      if (users.has(input.Item.userId)) conditional();
+      users.set(input.Item.userId, plain(input.Item));
+      return {};
+    }
+    assert.equal(command.kind, 'UpdateCommand');
+    const user = users.get(input.Key.userId);
+    const values = input.ExpressionAttributeValues;
+    if (input.ConditionExpression === '#welcome = :pending') {
+      if (!user || user.welcomeEmailStatus !== 'pending') conditional();
+      user.welcomeEmailStatus = 'sending';
+    } else if (input.ConditionExpression === '#welcome = :sending') {
+      if (!user || user.welcomeEmailStatus !== 'sending') conditional();
+      user.welcomeEmailStatus = values[':status'];
+    } else {
+      assert.ok(user);
+      Object.assign(user, { email: values[':email'], name: values[':name'], picture: values[':picture'], lastLoginAt: values[':login'] });
+    }
+    return {};
+  }, {
+    env: { EMAIL_AUTH_FROM: 'signin@example.test' },
+    sendEmail: async (command, config) => {
+      emails.push(plain(command.input));
+      assert.ok(config.abortSignal);
+      if (options.sendFailure) throw new Error('SES unavailable');
+      return { MessageId: 'accepted-message' };
+    }
+  });
+  return { context, users, sessions, emails, setSessionUnavailable(value) { sessionUnavailable = value; } };
+}
+
+for (const provider of ['Google', 'email']) {
+  test(provider + ' account receives one welcome only after successful sign-in', async () => {
+    const app = welcomeBackend();
+    const identity = { id: provider + '-user', email: 'person@example.test', name: 'Person', verified_email: true };
+    app.context.fetch = async () => ({ ok: true, json: async () => identity });
+    const signIn = provider === 'Google'
+      ? () => app.context.handleAuth({ googleAccessToken: 'verified-token' }, null)
+      : () => app.context.createAuthenticatedSession(identity);
+    const response = await signIn();
+    assert.equal(response.statusCode, 200);
+    assert.equal(JSON.parse(response.body).welcomeEmailStatus, 'accepted');
+    assert.equal(app.sessions.length, 1);
+    assert.equal(app.emails.length, 1);
+    assert.equal(app.emails[0].FromEmailAddress, 'signin@example.test');
+    assert.deepEqual(app.emails[0].Destination.ToAddresses, ['person@example.test']);
+    const body = app.emails[0].Content.Simple.Body;
+    for (const format of [body.Text.Data, body.Html.Data]) {
+      assert.match(format, /account is ready/i);
+      assert.match(format, /Excel/);
+      assert.match(format, /Health Scans/);
+      assert.match(format, /history/i);
+      assert.match(format, /30 days/);
+      assert.match(format, /sign out/);
+    }
+    assert.doesNotMatch(body.Html.Data, /<(img|script|iframe)\b/i);
+    const createdAt = app.users.get(identity.id).createdAt;
+    await signIn();
+    assert.equal(app.emails.length, 1);
+    assert.equal(app.sessions.length, 2);
+    assert.equal(app.users.get(identity.id).createdAt, createdAt);
+  });
+}
+
+test('concurrent first sign-ins claim only one welcome', async () => {
+  const app = welcomeBackend();
+  const identity = { id: 'new-user', email: 'person@example.test' };
+  const responses = await Promise.all([
+    app.context.createAuthenticatedSession(identity), app.context.createAuthenticatedSession(identity)
+  ]);
+  assert.ok(responses.every(response => response.statusCode === 200));
+  assert.equal(app.emails.length, 1);
+  assert.equal(app.users.get(identity.id).welcomeEmailStatus, 'accepted');
+});
+
+test('existing accounts are not re-created or sent new-account welcomes', async () => {
+  const app = welcomeBackend();
+  app.users.set('existing-user', { userId: 'existing-user', email: 'person@example.test', createdAt: '2025-01-01' });
+  assert.equal((await app.context.createAuthenticatedSession({ id: 'existing-user', email: 'person@example.test', name: 'Updated' })).statusCode, 200);
+  assert.equal(app.emails.length, 0);
+  assert.equal(app.users.get('existing-user').createdAt, '2025-01-01');
+  assert.equal(app.users.get('existing-user').name, 'Updated');
+});
+
+test('welcome failures are recorded without blocking sign-in or repeated sending', async () => {
+  const app = welcomeBackend({ sendFailure: true });
+  const identity = { id: 'new-user', email: 'person@example.test' };
+  const response = await app.context.createAuthenticatedSession(identity);
+  assert.equal(response.statusCode, 200);
+  assert.equal(JSON.parse(response.body).welcomeEmailStatus, 'failed');
+  assert.equal(app.users.get(identity.id).welcomeEmailStatus, 'failed');
+  await app.context.createAuthenticatedSession(identity);
+  assert.equal(app.emails.length, 1);
+});
+
+test('a welcome is not sent when session creation fails and remains pending for a successful sign-in', async () => {
+  const app = welcomeBackend();
+  const identity = { id: 'new-user', email: 'person@example.test' };
+  app.setSessionUnavailable(true);
+  assert.equal((await app.context.createAuthenticatedSession(identity)).statusCode, 500);
+  assert.equal(app.emails.length, 0);
+  assert.equal(app.users.get(identity.id).welcomeEmailStatus, 'pending');
+  app.setSessionUnavailable(false);
+  assert.equal((await app.context.createAuthenticatedSession(identity)).statusCode, 200);
+  assert.equal(app.emails.length, 1);
+});
+
+test('account persistence failure cannot create a session or send a welcome', async () => {
+  const context = backend(async () => { throw new Error('Account database unavailable'); });
+  const response = await context.createAuthenticatedSession({ id: 'new-user', email: 'person@example.test' });
+  assert.equal(response.statusCode, 500);
+  assert.match(JSON.parse(response.body).error, /save your account/);
+});
+
+test('email authentication routes report missing sender setup without invoking AI', async () => {
+  const context = backend(async () => { throw new Error('Unexpected database call'); });
+  const response = await context.exports.handler({
+    body: JSON.stringify({ type: 'emailAuthRequest', email: 'person@example.test' }),
+    requestContext: { http: { method: 'POST', sourceIp: '192.0.2.1' } },
+  });
+  assert.equal(response.statusCode, 503);
+  assert.match(JSON.parse(response.body).error, /Email sign-in is unavailable/);
+});
 
 test('admin activity scans all users, returns continuation and excludes bulky results', async () => {
   const context = backend(async command => {
@@ -198,6 +370,49 @@ test('shared devices do not arbitrarily assign anonymous activity to an account'
   });
   const data = JSON.parse((await context.handleUsers({ sessionToken: 'token' })).body);
   assert.equal(data.users.length, 3);
+});
+
+test('users API preserves welcome-email states for the standalone dashboard', async () => {
+  const records = ['accepted', 'failed', 'pending', 'sending', undefined].map((status, index) => ({
+    userId: 'user-' + index, ...(status ? { welcomeEmailStatus: status } : {})
+  }));
+  const context = backend(async command => {
+    if (command.kind === 'GetCommand') return { Item: admin };
+    return { Items: command.input.TableName === 'tagscanner_users' ? records : [] };
+  });
+  const response = await context.handleUsers({ sessionToken: 'token' });
+  assert.equal(response.statusCode, 200);
+  const users = JSON.parse(response.body).users;
+  for (const record of records) {
+    assert.equal(users.find(user => user.userId === record.userId).welcomeEmailStatus, record.welcomeEmailStatus);
+  }
+});
+
+test('standalone Users table shows true only for SES-accepted welcome emails', () => {
+  const html = read('tagscanner-dashboard.html');
+  const start = html.indexOf('function renderUsersTable(');
+  const end = html.indexOf("document.getElementById('usersPrevBtn')", start);
+  assert.ok(start >= 0 && end > start);
+  const context = vm.createContext({
+    esc: value => String(value), uInit: () => 'U', relTime: () => 'Today',
+    fmtTok: () => '0', buildLimitCell: () => 'Default'
+  });
+  vm.runInContext(html.slice(start, end), context);
+  const users = ['accepted', 'failed', 'pending', 'sending', undefined].map((status, index) => ({
+    userId: 'user-' + index, welcomeEmailStatus: status
+  }));
+  users.push({ userId: 'anon#device', activityOnly: true });
+  const wrap = { innerHTML: '', querySelectorAll: () => [] };
+  context.renderUsersTable(users, wrap);
+  assert.match(wrap.innerHTML, /Welcome email sent/);
+  assert.match(wrap.innerHTML, /does not confirm inbox delivery/);
+  const rows = Array.from(wrap.innerHTML.matchAll(/<tr data-uid="[^"]+"[^>]*>([\s\S]*?)<\/tr>/g), match => match[1]);
+  assert.equal(rows.length, users.length);
+  rows.forEach((row, index) => {
+    const cells = Array.from(row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g), match => match[1]);
+    assert.equal(cells.length, 10);
+    assert.equal(cells[2], index === 0 ? 'true' : 'false');
+  });
 });
 
 test('config read failures are not reported as zero cost or default enabled settings', async () => {

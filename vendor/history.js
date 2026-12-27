@@ -406,13 +406,12 @@
   // ── Download ──────────────────────────────────────────────────────────────
 
   async function handleDownload(queryId, ownerId, type, summary, btn) {
-    var session = window.TagScannerAuth && window.TagScannerAuth.getSession();
-    if (!session) return;
-
     btn.disabled = true;
     btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
 
     try {
+      var session = await window.TagScannerAuth.requireSignIn();
+      if (!session) return;
       var detailBody = { type: 'detail', sessionToken: session.sessionToken, queryId: queryId };
       if (ownerId && ownerId !== session.userId) detailBody.ownerId = ownerId;
       var data = await callLambda(detailBody);
@@ -758,13 +757,13 @@
       btnSignIn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Signing in…';
       if (errEl) errEl.style.display = 'none';
       try {
-        await window.TagScannerAuth.signInWithGoogle();
+        await window.TagScannerAuth.signIn();
         document.getElementById('signInPrompt').style.display = 'none';
         loadHistory(false);
       } catch (err) {
         btnSignIn.disabled = false;
-        btnSignIn.innerHTML = '<i class="fab fa-google"></i> Sign in with Google';
-        if (errEl) {
+        btnSignIn.innerHTML = '<i class="fas fa-sign-in-alt"></i> Sign in with email or Google';
+        if (errEl && err.name !== 'AbortError') {
           errEl.textContent = err.message || 'Sign-in failed. Please try again.';
           errEl.style.display = '';
         }

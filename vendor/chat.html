@@ -36,12 +36,6 @@
     .chat-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: #61dafb; margin-bottom: 4px; }
     #chat-header-title { font-weight: 800; font-size: 16px; color: #fff; margin: 0; }
     #chat-header-title span { color: #61dafb; }
-    .beta-badge {
-      display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: 0.4px;
-      text-transform: uppercase; background: linear-gradient(135deg, #7c3aed, #4e73df);
-      color: #fff; padding: 2px 6px; border-radius: 4px; vertical-align: middle;
-      margin-left: 6px; position: relative; top: -1px;
-    }
     #chat-header-title-wrap { display: flex; align-items: center; flex: 1; }
     #chat-header-prop  { font-size: 11px; color: #9ca3af; margin-top: 3px; }
 
@@ -164,18 +158,6 @@
       40%           { opacity: 1; }
     }
 
-    /* ── Beta banner ─────────────────────────────────────────── */
-    #beta-banner {
-      display: none; margin: 10px 12px 0; padding: 10px 14px;
-      background: linear-gradient(135deg, #f5f3ff, #eff6ff);
-      border: 1px solid #c4b5fd; border-radius: 8px;
-      font-size: 11.5px; color: #5b21b6; line-height: 1.6;
-    }
-    #beta-banner strong { color: #4c1d95; }
-    #beta-banner-close {
-      float: right; background: none; border: none; color: #7c3aed;
-      cursor: pointer; font-size: 13px; padding: 0; line-height: 1;
-    }
     #chat-limit-bar {
       font-size: 11px; color: #9ca3af; white-space: nowrap; flex-shrink: 0;
     }
@@ -222,20 +204,13 @@
   <!-- Header -->
   <div id="chat-header">
     <div style="flex:1">
-      <div class="chat-eyebrow">TagScanner <span class="beta-badge">Beta</span></div>
+      <div class="chat-eyebrow">TagScanner</div>
       <div id="chat-header-title-wrap">
         <span id="chat-header-title">Ask <span>AI</span></span>
       </div>
       <div id="chat-header-prop">Loading property…</div>
     </div>
     <div id="chat-limit-bar" style="display:none;text-align:right"></div>
-  </div>
-
-  <!-- Beta banner (shown after sign-in for non-admin users) -->
-  <div id="beta-banner">
-    <button id="beta-banner-close" title="Dismiss"><i class="fas fa-times"></i></button>
-    <strong><i class="fas fa-flask" style="margin-right:5px"></i>Ask AI — Beta</strong><br>
-    You have <strong><span id="beta-limit-value">10</span> questions per property</strong> during the beta period. This limit is shared across all your sessions. Don't forget to share your feedback using the <strong>👍 / 👎</strong> on each response — it helps us improve. Always use your judgement when analysing the responses. Thank you for being an early tester!
   </div>
 
   <!-- Auth gate -->
@@ -246,7 +221,7 @@
       <p>Sign in to ask natural language questions about your Adobe Tags rules, data elements, and extensions.</p>
       <button id="btn-signin">
         <svg width="17" height="17" viewBox="0 0 48 48" style="flex-shrink:0"><path fill="#4285F4" d="M47.53 24.56c0-1.6-.14-3.14-.4-4.62H24v8.73h13.2c-.57 3.03-2.3 5.59-4.9 7.32v6.08h7.93c4.64-4.28 7.3-10.58 7.3-17.51z"/><path fill="#34A853" d="M24 48c6.66 0 12.24-2.21 16.32-5.98l-7.93-6.08c-2.2 1.47-5.01 2.34-8.39 2.34-6.45 0-11.91-4.35-13.86-10.21H2.08v6.28C6.14 42.62 14.43 48 24 48z"/><path fill="#FBBC05" d="M10.14 28.07A14.42 14.42 0 0 1 9.6 24c0-1.41.24-2.78.54-4.07v-6.28H2.08A23.98 23.98 0 0 0 0 24c0 3.88.93 7.55 2.08 10.35l8.06-6.28z"/><path fill="#EA4335" d="M24 9.52c3.63 0 6.88 1.25 9.44 3.7l7.08-7.08C36.23 2.19 30.65 0 24 0 14.43 0 6.14 5.38 2.08 13.65l8.06 6.28C12.09 13.87 17.55 9.52 24 9.52z"/></svg>
-        Continue with Google
+        Sign in with email or Google
       </button>
       <div id="signin-error" style="margin-top:10px;font-size:11.5px;color:#ef4444;display:none;"></div>
     </div>

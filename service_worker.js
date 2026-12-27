@@ -83,11 +83,86 @@ chrome.windows.onRemoved.addListener(async (windowId) => {
 
 var ENV_OVERRIDE_RULE_ID = 1001;
 
+function validateHostedCodeUrl(value) {
+  const url = new URL(value);
+  if (url.protocol !== 'https:' || url.hostname !== 'assets.adobedtm.com' ||
+      url.port || url.username || url.password || url.hash || !url.pathname.endsWith('.js')) {
+    throw new Error('Only HTTPS JavaScript URLs on assets.adobedtm.com are allowed.');
+  }
+  return url.href;
+}
+
+async function fetchHostedCode(value) {
+  const url = validateHostedCodeUrl(value);
+  const maxBytes = 2 * 1024 * 1024;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal, credentials: 'omit', redirect: 'error',
+      cache: 'no-store', referrerPolicy: 'no-referrer'
+    });
+    if (!response.ok) throw new Error('Hosted script returned HTTP ' + response.status + '.');
+    validateHostedCodeUrl(response.url);
+    const contentType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (contentType && !['application/javascript', 'text/javascript', 'application/x-javascript',
+      'application/ecmascript', 'text/ecmascript', 'text/plain', 'application/octet-stream'].includes(contentType)) {
+      throw new Error('Hosted response is not JavaScript or plain text.');
+    }
+    if (Number(response.headers.get('content-length')) > maxBytes) {
+      throw new Error('Hosted script exceeds the 2 MiB retrieval limit.');
+    }
+    if (!response.body) throw new Error('Hosted script has no response body.');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+    let bytes = 0;
+    let code = '';
+    try {
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        bytes += part.value.byteLength;
+        if (bytes > maxBytes) throw new Error('Hosted script exceeds the 2 MiB retrieval limit.');
+        code += decoder.decode(part.value, { stream: true });
+      }
+      code += decoder.decode();
+    } finally {
+      controller.abort();
+      reader.releaseLock();
+    }
+    if (!code.trim() || /^\s*</.test(code)) throw new Error('Hosted response is empty or looks like HTML.');
+    return { code, sourceUrl: url, retrievedAt: new Date().toISOString() };
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('Hosted script retrieval timed out after 10 seconds.');
+    throw err;
+  } finally {
+    controller.abort();
+    clearTimeout(timeout);
+  }
+}
+
 function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
+  if (message.type === 'FETCH_HOSTED_CODE') {
+    const senderPage = (sender.url || '').split(/[?#]/)[0];
+    if (sender.id !== chrome.runtime.id ||
+        !['popup.html', 'display.html', 'vendor/rule.html', 'vendor/dataelement.html', 'vendor/extension.html']
+          .some(page => senderPage === chrome.runtime.getURL(page))) {
+      sendResponse({ success: false, error: 'Hosted code retrieval is restricted to TagScanner export pages.' });
+      return false;
+    }
+    fetchHostedCode(message.url).then(function (result) {
+      sendResponse({ success: true, ...result });
+    }).catch(function (err) {
+      console.error('TagScanner hosted code retrieval failed:', err);
+      sendResponse({ success: false, error: err.message || String(err) });
+    });
+    return true;
+  }
+
   if (message.type === 'SET_ENV_OVERRIDE') {
     var prodUrl     = message.prodUrl;
     var overrideUrl = message.overrideUrl;

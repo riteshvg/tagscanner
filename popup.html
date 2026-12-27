@@ -83,6 +83,33 @@
     }
 
     .topbar-summary-strip { white-space: nowrap; }
+    .topbar .topbar-export {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 0 12px;
+    }
+    .topbar-export-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      flex-shrink: 0;
+      padding: 0;
+      font-size: 16px;
+    }
+    .topbar-hosted-option {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin: 0;
+      font-size: 11px;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .topbar-hosted-option input { margin: 0; }
 
     /* Remove footer — it adds dead space */
     .sticky-footer { display: none !important; }
@@ -349,7 +376,7 @@
         <img src="./images/tagscanner_32x32.png" style="width:36px;height:36px;border-radius:8px;flex-shrink:0;" />
         <div>
           <div style="color:#fff;font-size:17px;font-weight:700;line-height:1.2;">What's New</div>
-          <div style="color:#94a3b8;font-size:11px;margin-top:2px;">TagScanner <span style="background:#0ea5e9;color:#fff;border-radius:4px;padding:1px 7px;font-weight:700;font-size:10px;">v2.5.6</span></div>
+          <div style="color:#94a3b8;font-size:11px;margin-top:2px;">TagScanner <span style="background:#0ea5e9;color:#fff;border-radius:4px;padding:1px 7px;font-weight:700;font-size:10px;">v2.5.7</span></div>
         </div>
         <button id="release-notes-close" style="margin-left:auto;background:none;border:none;color:#9ca3af;font-size:20px;cursor:pointer;line-height:1;padding:0;">&times;</button>
       </div>
@@ -363,19 +390,10 @@
           </ul>
         </div>
         <div style="margin-bottom:14px;">
-          <div style="color:#38bdf8;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">AI Monitor (Beta)</div>
-          <ul style="margin:0;padding-left:18px;color:#e2e8f0;">
-            <li>New AI Property Monitor — detects changes to your property in real time and auto-triggers a health scan when a deploy is detected</li>
-            <li>Fingerprint-based change detection (rules, data elements, extensions)</li>
-            <li>Simulate Deploy mode for demo &amp; testing</li>
-          </ul>
-        </div>
-        <div style="margin-bottom:14px;">
           <div style="color:#34d399;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Navigation &amp; Layout</div>
           <ul style="margin:0;padding-left:18px;color:#e2e8f0;">
             <li>Sidebar reorganised into three logical groups: Inspect, Analyse, AI</li>
             <li>Scanned website hostname now shown in the topbar</li>
-            <li>Ask AI and Monitor marked as BETA</li>
           </ul>
         </div>
         <div>
@@ -425,7 +443,7 @@
             <div class="sidebar-brand-icon">
               <img src="./images/tagscanner_32x32.png" />
             </div>
-            <div class="sidebar-brand-text">TagScanner | 2.5.6</div>
+            <div class="sidebar-brand-text">TagScanner | 2.5.7</div>
           </div>
           <!-- <p class="sidebar-brand-description"> A tool to understand the structure and components of your Adobe Tags
             property!</p> -->
@@ -514,7 +532,7 @@
             <a id="scan-menu-link" href="vendor/scan.html" target="iframe2">
               <button id="scan-button-sidebar" class="btn btn-toggle align-items-center rounded" type="button" title="Scan">
                 <i class="px-1 fas fa-brain"></i>
-                <span>Scan <span style="font-size:9px;background:#388bfd;color:#fff;border-radius:3px;padding:1px 5px;vertical-align:middle;margin-left:3px;font-weight:600">BETA</span></span>
+                <span>Scan</span>
               </button>
             </a>
           </li>
@@ -522,15 +540,7 @@
             <a id="chat-menu-link" href="vendor/chat.html" target="iframe2">
               <button id="chat-button-sidebar" class="btn btn-toggle align-items-center rounded" type="button" title="Ask AI">
                 <i class="px-1 fas fa-comment-dots"></i>
-                <span>Ask AI <span style="font-size:9px;background:#388bfd;color:#fff;border-radius:3px;padding:1px 5px;vertical-align:middle;margin-left:3px;font-weight:600">BETA</span></span>
-              </button>
-            </a>
-          </li>
-          <li class="mb-1">
-            <a id="monitor-menu-link" href="vendor/monitor.html" target="iframe2">
-              <button id="monitor-button-sidebar" class="btn btn-toggle align-items-center rounded" type="button" title="AI Property Monitor">
-                <i class="px-1 fas fa-broadcast-tower"></i>
-                <span>Monitor <span style="font-size:9px;background:#388bfd;color:#fff;border-radius:3px;padding:1px 5px;vertical-align:middle;margin-left:3px;font-weight:600">BETA</span></span>
+                <span>Ask AI</span>
               </button>
             </a>
           </li>
@@ -655,7 +665,7 @@
           <!-- Topbar -->
           <nav class="navbar navbar-expand navbar-light bg-white topbar mb-4 static-top shadow">
             <!-- Topbar Navbar -->
-            <ul class="navbar-nav ml-auto">
+            <ul class="navbar-nav ml-auto align-items-center">
               <div class="topbar-divider d-none d-sm-block"></div>
               <li class="nav-item no-arrow d-flex align-items-center">
                 <div id="topbar-components-summary" class="text-xs font-weight-bold text-primary text-uppercase topbar-summary-strip">
@@ -673,10 +683,9 @@
                 <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-toggle="dropdown"
                   aria-haspopup="true" aria-expanded="false">
                   <div class="col mr-2">
-                    <div id="property_name" class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                    <div id="property_name" class="text-xs font-weight-bold text-primary text-uppercase">
                       Property Name
                     </div>
-                    <div class="h5 mb-0 font-weight-bold text-gray-800"></div>
                   </div>
                 </a>
               </li>
@@ -690,22 +699,14 @@
               </li>
 
               <div class="topbar-divider d-none d-sm-block"></div>
-              <li class="nav-item dropdown no-arrow">
-                <a class="nav-link dropdown-toggle" href="#" id="csv_link" role="button" data-toggle="dropdown"
-                  aria-haspopup="true" aria-expanded="false">
-                  <div class="col mr-2">
-                    <div id="download_text" class="text-xs font-weight-bold text-primary text-uppercase mb-1" style="
-                          background: linear-gradient(
-                            45deg,
-                            hsla(168, 85%, 52%, 0.5),
-                            hsla(263, 88%, 45%, 0.5) 100%
-                          );
-                        ">
-                      Export Full Report (.xlsx)
-                    </div>
-                    <div class="h5 mb-0 font-weight-bold text-gray-800"></div>
-                  </div>
-                </a>
+              <li class="nav-item no-arrow topbar-export">
+                <button class="btn btn-outline-success topbar-export-button" id="csv_link" type="button"
+                  title="Export full report (.xlsx). Sign-in required." aria-label="Export full report (.xlsx). Sign-in required.">
+                  <i class="fas fa-file-excel" aria-hidden="true"></i>
+                </button>
+                <label class="topbar-hosted-option" title="Fetch Adobe-hosted scripts as text for this export; never execute them.">
+                  <input type="checkbox" id="include-hosted-code" /> Include hosted custom code
+                </label>
               </li>
             </ul>
           </nav>
@@ -855,6 +856,8 @@
   <script src="js/sb-admin-2.min.js"></script>
 
   <script src="vendor/xlsx.full.min.js"></script>
+  <script src="vendor/export-workbook.js"></script>
+  <script src="vendor/export-builders.js"></script>
   <script src="vendor/auth.js"></script>
   <script src="vendor/analytics.js"></script>
   <script src="js/admin-reveal.js"></script>

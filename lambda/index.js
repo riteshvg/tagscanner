@@ -58,6 +58,8 @@ const {
   PublishCommand: SNSPublishCommand,
 } = require('@aws-sdk/client-sns');
 const nodeCrypto = require('node:crypto');
+const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
+const createEmailAuth = require('./email-auth');
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
@@ -83,6 +85,9 @@ const ALLOWLIST = (process.env.ALLOWED_EMAILS || '')
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean);
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+const EMAIL_AUTH_FROM = (process.env.EMAIL_AUTH_FROM || '').trim();
+const EMAIL_AUTH_SECRET = process.env.EMAIL_AUTH_SECRET || '';
+const emailClient = EMAIL_AUTH_FROM ? new SESv2Client({ region: REGION }) : null;
 
 const MAX_TOKENS_EXPLAIN = 1000;
 const MAX_TOKENS_CHAT = 2500;
@@ -1380,6 +1385,10 @@ async function handleAuth(body, sourceIp) {
     return resp(401, { error: 'Google account email is not verified.' });
   }
 
+  return createAuthenticatedSession(userInfo);
+}
+
+async function createAuthenticatedSession(userInfo) {
   const userId = userInfo.id;
   const email = userInfo.email;
   const name = userInfo.name || email;
@@ -1392,23 +1401,35 @@ async function handleAuth(body, sourceIp) {
     });
   }
 
-  // Upsert user record
+  const loginAt = new Date().toISOString();
   try {
-    await ddb.send(
-      new PutCommand({
+    try {
+      await ddb.send(new PutCommand({
         TableName: USERS_TABLE,
+        ConditionExpression: 'attribute_not_exists(userId)',
         Item: {
           userId,
           email,
           name,
           picture,
-          createdAt: new Date().toISOString(),
-          lastLoginAt: new Date().toISOString(),
+          createdAt: loginAt,
+          lastLoginAt: loginAt,
+          welcomeEmailStatus: 'pending',
         },
-      }),
-    );
+      }));
+    } catch (err) {
+      if (err.name !== 'ConditionalCheckFailedException') throw err;
+      await ddb.send(new UpdateCommand({
+        TableName: USERS_TABLE,
+        Key: { userId },
+        UpdateExpression: 'SET email = :email, #name = :name, picture = :picture, lastLoginAt = :login',
+        ExpressionAttributeNames: { '#name': 'name' },
+        ExpressionAttributeValues: { ':email': email, ':name': name, ':picture': picture, ':login': loginAt },
+      }));
+    }
   } catch (err) {
     console.error('upsert user error:', err.message);
+    return resp(500, { error: 'Could not save your account. Please try again.' });
   }
 
   // Create session (30-day TTL)
@@ -1439,6 +1460,7 @@ async function handleAuth(body, sourceIp) {
     v3: isAdmin ? 'admin' : 'user',
     v7: hashEmailSync(email),
   });
+  const welcomeEmailStatus = await sendWelcomeEmail(userId, email);
   return resp(200, {
     sessionToken,
     userId,
@@ -1446,8 +1468,111 @@ async function handleAuth(body, sourceIp) {
     name,
     picture,
     isAdmin: !!isAdmin,
+    welcomeEmailStatus,
   });
 }
+
+async function sendWelcomeEmail(userId, email) {
+  if (!emailClient) {
+    console.error('Welcome email unavailable: EMAIL_AUTH_FROM is not configured.');
+    return 'unavailable';
+  }
+  try {
+    // Claim once so simultaneous or subsequent sign-ins cannot send duplicate welcomes.
+    await ddb.send(new UpdateCommand({
+      TableName: USERS_TABLE,
+      Key: { userId },
+      UpdateExpression: 'SET #welcome = :sending',
+      ConditionExpression: '#welcome = :pending',
+      ExpressionAttributeNames: { '#welcome': 'welcomeEmailStatus' },
+      ExpressionAttributeValues: { ':pending': 'pending', ':sending': 'sending' },
+    }));
+  } catch (err) {
+    if (err.name === 'ConditionalCheckFailedException') return 'not-required';
+    console.error('Welcome email claim failed:', err.name);
+    return 'failed';
+  }
+
+  const text = [
+    'Welcome to TagScanner!',
+    'Your account is ready and your email is verified. No further confirmation is needed.',
+    '',
+    'Explore your Adobe Tags property:',
+    '- Inspect Rules, Data Elements and Extensions, including captured custom code and settings.',
+    '- Download complete Excel reports, with optional Adobe-hosted custom code.',
+    '- Run AI Health Scans and get plain-English explanations of custom code.',
+    '- Ask AI questions about your property and review your analysis history.',
+    '- Use Variable Search and the Flow view to explore references and dependencies.',
+    '',
+    'Get started: open TagScanner on a page with Adobe Tags, inspect the property, then download a report or run an AI Health Scan.',
+    'Browsing is available without an account. Downloads, AI features and account history require sign-in; existing AI usage limits apply.',
+    '',
+    'You stay signed in on this browser profile for up to 30 days unless you sign out or clear extension data.',
+    'Signing out requires you to sign in again next time. Your account and stored history are not deleted.',
+    '',
+    'Questions or feedback? Contact tagscannerfeedback@gmail.com.',
+    'TagScanner is not affiliated with or endorsed by Adobe.',
+  ].join('\n');
+  const html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Welcome to TagScanner</title></head>
+<body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;color:#374151;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;">
+<tr><td bgcolor="#1e293b" style="padding:24px 28px;color:#61dafb;font-size:24px;font-weight:bold;">TagScanner</td></tr>
+<tr><td style="padding:28px;">
+<h1 style="margin:0 0 16px;color:#111827;font-size:24px;">Your account is ready</h1>
+<p style="font-size:15px;line-height:1.6;">Welcome! Your email is verified. No further confirmation is needed.</p>
+<h2 style="font-size:18px;color:#111827;margin:24px 0 12px;">Explore your Adobe Tags property</h2>
+<ul style="padding-left:20px;font-size:14px;line-height:1.7;">
+<li><strong>Inspect your property:</strong> Rules, Data Elements, Extensions, captured custom code and settings.</li>
+<li><strong>Excel reports:</strong> Complete exports with optional Adobe-hosted custom code.</li>
+<li><strong>AI assistance:</strong> Health Scans, plain-English custom code explanations and questions about your property.</li>
+<li><strong>Analysis history:</strong> Review your past AI results.</li>
+<li><strong>Search and Flow:</strong> Explore variable references and component dependencies.</li>
+</ul>
+<h2 style="font-size:18px;color:#111827;margin:24px 0 12px;">Get started</h2>
+<p style="font-size:14px;line-height:1.6;">Open TagScanner on a page with Adobe Tags, inspect the property, then download a report or run an AI Health Scan.</p>
+<p style="font-size:13px;line-height:1.6;">Browsing works without an account. Downloads, AI features and account history require sign-in; existing AI usage limits apply.</p>
+<h2 style="font-size:18px;color:#111827;margin:24px 0 12px;">Your sign-in</h2>
+<p style="font-size:13px;line-height:1.6;">You stay signed in on this browser profile for up to <strong>30 days</strong>, unless you sign out or clear extension data. After signing out, sign in again next time. Your account and stored history are not deleted.</p>
+</td></tr>
+<tr><td style="padding:20px 28px;border-top:1px solid #e5e7eb;color:#6b7280;font-size:12px;line-height:1.6;">Questions or feedback? <a href="mailto:tagscannerfeedback@gmail.com" style="color:#0369a1;">tagscannerfeedback@gmail.com</a><br>TagScanner is not affiliated with or endorsed by Adobe.</td></tr>
+</table></td></tr></table></body></html>`;
+
+  let status = 'accepted';
+  try {
+    await emailClient.send(new SendEmailCommand({
+      FromEmailAddress: EMAIL_AUTH_FROM,
+      Destination: { ToAddresses: [email] },
+      Content: { Simple: {
+        Subject: { Data: 'Welcome to TagScanner - your account is ready', Charset: 'UTF-8' },
+        Body: { Text: { Data: text, Charset: 'UTF-8' }, Html: { Data: html, Charset: 'UTF-8' } },
+      } },
+    }), { abortSignal: AbortSignal.timeout(5000) });
+  } catch (err) {
+    status = 'failed';
+    console.error('Welcome email send failed:', err.name);
+  }
+  try {
+    await ddb.send(new UpdateCommand({
+      TableName: USERS_TABLE,
+      Key: { userId },
+      UpdateExpression: 'SET #welcome = :status',
+      ConditionExpression: '#welcome = :sending',
+      ExpressionAttributeNames: { '#welcome': 'welcomeEmailStatus' },
+      ExpressionAttributeValues: { ':sending': 'sending', ':status': status },
+    }));
+  } catch (err) {
+    console.error('Welcome email status save failed:', err.name);
+  }
+  return status;
+}
+
+const emailAuth = createEmailAuth({
+  ddb, ses: emailClient,
+  table: RATE_TABLE, sender: EMAIL_AUTH_FROM, secret: EMAIL_AUTH_SECRET,
+  allowlist: ALLOWLIST, createSession: createAuthenticatedSession, response: resp,
+});
 
 // ── History handler ───────────────────────────────────────────────────────────
 
@@ -2185,6 +2310,8 @@ exports.handler = async (event) => {
 
     // ── Auth ────────────────────────────────────────────────────────────────
     if (type === 'auth') return handleAuth(body, sourceIp);
+    if (type === 'emailAuthRequest') return emailAuth.request(body, sourceIp);
+    if (type === 'emailAuthVerify') return emailAuth.verify(body, sourceIp);
 
     // ── History ─────────────────────────────────────────────────────────────
     if (type === 'history') return handleHistory(body);

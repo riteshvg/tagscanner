@@ -287,27 +287,37 @@ var appendScript = sessionStorage.getItem('unique_launch_code');
         csv.push(row.join(","));
       }
       // Download CSV file
-      var _tsA = (window.parent && window.parent.TagScannerAnalytics) || window.TagScannerAnalytics;
-      if (_tsA) _tsA.track('Export:CSV:AA Variables', { pageName: 'TagScanner:AA Variables', events: 'event4', v5: 'CSV', c2: 'Export' });
       downloadCSV(csv.join("\n"), "aa_variable.csv");
     } 
     
     function downloadCSV(csv, filename) {
-      var csvFile;
-      var downloadLink;
-    
-      // CSV file
-      csvFile = new Blob([csv], {
-        type: "text/csv"
-      });
-    
-      // Download link
-      downloadLink = document.createElement("a");
-      downloadLink.download = filename;
-      downloadLink.href = window.URL.createObjectURL(csvFile);
+      var downloadLink = document.createElement("button");
+      downloadLink.type = "button";
       downloadLink.style.color = "white";
       downloadLink.innerHTML = "Export CSV File "
       downloadLink.style.textAlign = 'right'
+      downloadLink.title = 'Sign-in required to download.';
+      downloadLink.addEventListener('click', async function () {
+        downloadLink.disabled = true;
+        try {
+          if (!await window.TagScannerAuth.requireSignIn()) return;
+          var csvFile = new Blob([csv], { type: 'text/csv' });
+          var url = window.URL.createObjectURL(csvFile);
+          var link = document.createElement('a');
+          link.download = filename;
+          link.href = url;
+          document.body.appendChild(link);
+          link.click();
+          setTimeout(function () { link.remove(); window.URL.revokeObjectURL(url); }, 100);
+          var analytics = (window.parent && window.parent.TagScannerAnalytics) || window.TagScannerAnalytics;
+          if (analytics) analytics.track('Export:CSV:AA Variables', { pageName: 'TagScanner:AA Variables', events: 'event4', v5: 'CSV', c2: 'Export' });
+        } catch (err) {
+          console.error('CSV download failed:', err);
+          alert('CSV download failed: ' + err.message);
+        } finally {
+          downloadLink.disabled = false;
+        }
+      });
       download_button[0].appendChild(downloadLink);
     }
 set_display = document.getElementById('set_display');

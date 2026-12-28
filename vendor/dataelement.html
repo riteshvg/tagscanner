@@ -440,6 +440,21 @@
         font-weight: 600;
         margin: 0;
       }
+      .de-modal-back {
+        flex-shrink: 0;
+        margin-right: 16px;
+        padding: 5px 12px;
+        background: white;
+        color: #0b6f6b;
+        border: 0;
+        border-radius: 5px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .de-modal-back:hover { background: #e6f9f8; }
+      .de-modal-back[hidden] { display: none; }
+      #deCodeModalTitle { flex: 1; min-width: 0; overflow-wrap: anywhere; }
       .de-modal-close {
         color: white;
         font-size: 28px;
@@ -458,62 +473,78 @@
         min-height: 0;
         flex: 1;
       }
-      /* Compact DE-references-DE card */
-      .de-ref-card {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        background: #f8f9fc;
-        border: 1px solid #d1d3e2;
-        border-radius: 8px;
-        padding: 14px 18px;
-      }
-      .de-ref-meta {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      .de-ref-badge {
-        display: inline-block;
-        padding: 3px 10px;
-        border-radius: 12px;
-        font-size: 11.5px;
-        font-weight: 600;
-      }
-      .de-ref-badge-type {
-        background: #e8f0fe;
-        color: #1a56a0;
-      }
-      .de-ref-badge-ext {
-        background: #e6f9f8;
-        color: #0e9490;
-      }
-      .de-ref-actions {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        flex-shrink: 0;
-      }
-      .de-ref-actions .btn-view {
-        padding: 6px 14px;
-        font-size: 12.5px;
-        background: #27c5c1;
-        color: white;
-        border: none;
+      .btn-view {
+        padding: 5px 12px;
+        font-size: 12px;
+        line-height: 1.5;
+        background: white;
+        color: #0e7f7b;
+        border: 1px solid #27c5c1;
         border-radius: 5px;
         cursor: pointer;
         white-space: nowrap;
       }
-      .de-ref-actions .btn-view:hover { background: #1fb3af; }
-      .de-ref-link {
-        font-size: 13px;
-        color: #27c5c1;
-        text-decoration: none;
-        white-space: nowrap;
+      .btn-view:hover { background: #e6f9f8; }
+
+      /* Usage popups: one card per event, condition, action or data element */
+      #ruleUsageModalBody, #deUsageModalBody { color: #3a3b45; font-size: 13px; text-align: left; }
+      .usage-intro { margin-bottom: 16px; }
+      .usage-rule-name { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+      .usage-summary { color: #6e707e; margin-top: 2px; }
+      .usage-card {
+        border: 1px solid #e3e6f0;
+        border-radius: 8px;
+        margin-bottom: 12px;
+        overflow: hidden;
       }
-      .de-ref-link:hover { text-decoration: underline; }
+      .usage-card-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 48px;
+        padding: 8px 14px;
+        background: #f8f9fc;
+      }
+      .usage-type {
+        flex: 0 0 76px;
+        padding: 3px 0;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 600;
+        text-align: center;
+      }
+      .usage-type-event { background: #e8f0fe; color: #1a56a0; }
+      .usage-type-condition { background: #fdf0d9; color: #8a5300; }
+      .usage-type-action { background: #e6f9f8; color: #0b6f6b; }
+      .usage-type-data-element { background: #efe9fb; color: #5b3aa6; }
+      .usage-card-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+      .usage-source-link { font-size: 12px; white-space: nowrap; }
+      .usage-status { margin: 0; padding: 10px 14px; border-top: 1px solid #e3e6f0; color: #6e707e; }
+      .usage-status[role="alert"] { color: #b02a37; }
+      .usage-settings { margin: 0; }
+      .usage-setting {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        gap: 14px;
+        padding: 8px 14px;
+        border-top: 1px solid #e3e6f0;
+        overflow-wrap: anywhere;
+      }
+      .usage-setting dt { color: #6e707e; font-weight: 400; }
+      .usage-setting dd { margin: 0; white-space: pre-wrap; }
+      .usage-card .code-block {
+        max-height: 320px;
+        overflow: auto;
+        padding: 12px 14px;
+        border: 0;
+        border-top: 1px solid #e3e6f0;
+        border-radius: 0;
+        background: white;
+        color: #3a3b45;
+      }
+      .usage-others > summary { padding: 6px 0; margin-bottom: 8px; color: #6e707e; cursor: pointer; }
+      .usage-note { margin: 12px 0 0; color: #6e707e; font-size: 12px; }
+
       .rule-usage-link {
         background: none;
         border: none;
@@ -820,6 +851,7 @@
     <div id="deCodeModal" class="de-modal">
       <div class="de-modal-content">
         <div class="de-modal-header">
+          <button type="button" id="deCodeModalBackBtn" class="de-modal-back" hidden><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</button>
           <h2 id="deCodeModalTitle">Code</h2>
           <button type="button" class="de-modal-close" aria-label="Close">&times;</button>
         </div>
@@ -834,7 +866,6 @@
 
     <!-- Scripts -->
     <script src="jquery/jquery.min.js"></script>
-    <script src="tablesorter.js"></script>
     <script src="initTableSorter.js"></script>
     <script src="aiClient.js"></script>
     <script src="auth.js"></script>

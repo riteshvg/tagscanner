@@ -245,6 +245,9 @@
   function jsonMentionsDataElement(jsonStr, deName) {
     if (!jsonStr || !deName) return false;
     if (collectLiteralRefsFromJsonString(jsonStr)[deName]) return true;
+    // Double quotes inside custom code are escaped once the settings are serialized.
+    if (jsonStr.indexOf('\\"') !== -1 && jsonStr.indexOf(deName) !== -1 &&
+        collectLiteralRefsFromJsonString(jsonStr.replace(/\\"/g, '"'))[deName]) return true;
     try {
       var o = JSON.parse(jsonStr);
       return objectContainsExactStringValueSkippingKeys(o, deName, SETTINGS_REF_EXCLUDE_KEYS, 0);

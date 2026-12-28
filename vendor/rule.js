@@ -35,9 +35,9 @@ if (rule_details_node) {
     th.textContent = header.text;
     th.classList.add('sortable');
     if (index === 0) th.classList.add('rule-col-id');
-    // Add click handler for sorting
-    th.addEventListener('click', function () {
-      sortTable(index);
+    window.TagScannerTableSort.makeSortable(rule_details_node, th, index, function () {
+      currentPage = 1;
+      showPage(currentPage);
     });
     headerRow.appendChild(th);
   });
@@ -2379,8 +2379,7 @@ if (rule_details_node) {
 
     var countEl = document.getElementById('rulesCountInfo');
     if (countEl) {
-      var allRows = Array.from(tbody.getElementsByTagName('tr'));
-      var visibleRows = allRows.filter(function (r) { return !r.classList.contains('search-hidden'); });
+      var visibleRows = rows.filter(function (r) { return !r.classList.contains('search-hidden'); });
       var visibleCount = visibleRows.length;
       var start = (currentPage - 1) * rowsPerPage;
       var end = Math.min(start + rowsPerPage, visibleCount);
@@ -2405,7 +2404,7 @@ if (rule_details_node) {
 
     // Get visible rows (not hidden by search)
     const visibleRows = allRows.filter(
-      (row) => !row.classList.contains('search-hidden')
+      (row) => !row.classList.contains('search-hidden') && !row.classList.contains('expandable-row')
     );
 
     // Update total pages based on visible rows
@@ -2414,6 +2413,8 @@ if (rule_details_node) {
     // Show only the rows for current page
     visibleRows.slice(start, end).forEach((row) => {
       row.style.display = '';
+      const details = row.nextElementSibling;
+      if (details && details.classList.contains('expandable-row')) details.style.display = '';
     });
 
     updatePageInfo();
@@ -2547,61 +2548,6 @@ function closeNav() {
   // Reset to page 1 only when filtering
   currentPage = 1;
   totalPages = Math.ceil(visibleRows / rowsPerPage);
-  sessionStorage.setItem('rulesCurrentPage', currentPage);
-  showPage(1);
-}
-
-// Modify sortTable function to maintain page state
-function sortTable(column) {
-  var table = document.getElementById('rule_details');
-  var allRows = Array.from(table.getElementsByTagName('tr')).slice(1); // Skip header row
-  var rows = allRows.filter(function (r) { return !r.classList.contains('expandable-row'); });
-  var isAscending = table.getAttribute('data-sort-' + column) !== 'asc';
-
-  rows.sort((a, b) => {
-    var cellA = a.cells[column];
-    var cellB = b.cells[column];
-    var aSort = cellA && cellA.getAttribute('data-sort-value');
-    var bSort = cellB && cellB.getAttribute('data-sort-value');
-    if (aSort != null && bSort != null) {
-      var aNum = parseFloat(aSort);
-      var bNum = parseFloat(bSort);
-      if (!isNaN(aNum) && !isNaN(bNum)) {
-        return isAscending ? aNum - bNum : bNum - aNum;
-      }
-    }
-    var aValue = cellA ? cellA.textContent : '';
-    var bValue = cellB ? cellB.textContent : '';
-    if (!isNaN(aValue) && !isNaN(bValue)) {
-      return isAscending ? aValue - bValue : bValue - aValue;
-    }
-    return isAscending
-      ? (aValue || '').localeCompare(bValue || '')
-      : (bValue || '').localeCompare(aValue || '');
-  });
-
-  // Update sort direction
-  table.setAttribute('data-sort-' + column, isAscending ? 'asc' : 'desc');
-
-  // Update sort indicators
-  var headers = table.getElementsByTagName('th');
-  for (var i = 0; i < headers.length; i++) {
-    headers[i].classList.remove('sorted-asc', 'sorted-desc');
-  }
-  headers[column].classList.add(isAscending ? 'sorted-asc' : 'sorted-desc');
-
-  // Reorder rows (move each rule row and its expandable detail row together)
-  var tbody = table.getElementsByTagName('tbody')[0];
-  rows.forEach(function (row) {
-    tbody.appendChild(row);
-    var next = row.nextElementSibling;
-    if (next && next.classList.contains('expandable-row')) {
-      tbody.appendChild(next);
-    }
-  });
-
-  // Reset to page 1 only when sorting
-  currentPage = 1;
   sessionStorage.setItem('rulesCurrentPage', currentPage);
   showPage(1);
 }

@@ -101,7 +101,7 @@
 
   function hasDynamicQspPattern(ruleStr) {
     return (
-      /_satellite\.getVar\s*\(\s*['"]qsp_['"]\s*\+/.test(ruleStr) ||
+      /_satellite\.getVar\s*\(\s*['"]qsp_['"]\s*(?:\+|\.concat\s*\()/.test(ruleStr) ||
       /_satellite\.getVar\s*\(\s*`qsp_\$\{/.test(ruleStr)
     );
   }
@@ -113,7 +113,7 @@
       if (!Object.prototype.hasOwnProperty.call(dataElements, k)) continue;
       if (!/parameter\s*storage|url\s*parameter/i.test(k)) continue;
       var de = dataElements[k];
-      var blob = JSON.stringify(de && de.settings != null ? de.settings : de);
+      var blob = JSON.stringify(de && de.settings != null ? de.settings : de).replace(/\\"/g, '"');
       var re = /["']name["']\s*:\s*["']([^"']+)["']/g;
       var m;
       while ((m = re.exec(blob)) !== null) {
@@ -215,7 +215,8 @@
     markExactDENamesInRuleComponentSettings(rule, dataElements, set);
     mergeRefsFromSettingsStringLeaves(rule, set);
 
-    if (hasDynamicQspPattern(ruleStr)) {
+    // Double quotes inside custom code are escaped once the rule is serialized.
+    if (hasDynamicQspPattern(ruleStr.replace(/\\"/g, '"'))) {
       var sfx = extractQspSuffixesFromLookup(dataElements || {});
       if (sfx.length) {
         for (var j = 0; j < sfx.length; j++) {

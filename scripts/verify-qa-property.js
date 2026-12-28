@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { apply, libraryUrl, readCredentials, testPages } = require('./create-qa-property.js');
 const definition = require('../qa/property-definition.js');
 
@@ -9,7 +11,7 @@ const credentials = { clientId: 'client', clientSecret: 'top-secret', orgId: 'or
 const response = (status, body) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
 
 // Minimal in-memory Reactor API that rejects unknown routes.
-function fakeAdobe({ buildStatus = 'succeeded', throttleOnce = false, omit } = {}) {
+function fakeAdobe({ buildStatus = 'succeeded', throttleOnce = false, omit, rejectExtension } = {}) {
   let next = 1;
   const store = { companies: [{ id: 'CO1', type: 'companies', attributes: { name: 'Sandbox' } }], properties: [],
     extensions: [], data_elements: [], rules: [], rule_components: [], hosts: [], environments: [], libraries: [], builds: [] };
@@ -62,6 +64,9 @@ function fakeAdobe({ buildStatus = 'succeeded', throttleOnce = false, omit } = {
       if (relation === 'environment') found.relationships.environment = { data };
       else libraryContents[relation] = data;
       return response(200, { data });
+    }
+    if (rejectExtension && data?.relationships?.extension_package?.data.id === `EP-${rejectExtension}`) {
+      return response(422, { errors: [{ detail: 'settings are invalid' }] });
     }
     if (options.method === 'POST') return response(201, { data: insert(child, data || {}, id) });
     if (options.method === 'DELETE') { store[type].splice(store[type].indexOf(found), 1); return { ...response(204), text: async () => '' }; }
@@ -121,6 +126,58 @@ test('stops before any write when the company or an extension type does not matc
   assert.equal(several.writes.length + outdated.writes.length, 0);
 });
 
+test('links the Web SDK action to the created variable and sends data element options', async () => {
+  const adobe = fakeAdobe();
+  await run(adobe);
+  const element = name => adobe.store.data_elements.find(item => item.attributes.name === name);
+  const update = adobe.store.rule_components.find(item => item.attributes.name.endsWith('update-variable'));
+  assert.equal(JSON.parse(update.attributes.settings).dataElementId, element('QA Web SDK Variable').id);
+  const { default_value, storage_duration, clean_text, force_lower_case } = element('QA Options').attributes;
+  assert.deepEqual([default_value, storage_duration, clean_text, force_lower_case], ['QA Default', 'session', true, true]);
+});
+
+test('still builds the property without an optional extension', async () => {
+  for (const options of [{ omit: 'adobe-alloy::actions::set-consent' }, { rejectExtension: 'adobe-alloy' }]) {
+    const adobe = fakeAdobe(options);
+    const lines = [];
+    await run(adobe, lines);
+    const needsAlloy = item => item.extension === 'adobe-alloy';
+    assert.equal(adobe.store.data_elements.length, definition.dataElements.filter(item => !needsAlloy(item)).length);
+    assert.equal(adobe.store.rules.length, definition.rules.filter(rule => !rule.components.some(needsAlloy)).length);
+    assert.match(lines.join('\n'), /WARNING: skipped adobe-alloy[^]*skipped: QA XDM Object[^]*skipped: QA 22/);
+  }
+  await assert.rejects(run(fakeAdobe({ rejectExtension: 'adobe-analytics' })), /settings are invalid/);
+});
+
+function qaUsage() {
+  const scope = {};
+  new Function('window', fs.readFileSync(path.join(__dirname, '../vendor/data-element-rule-refs.js'), 'utf8'))(scope);
+  const { getDENamesReferencedInRule } = scope.TagScannerDataElementRefs;
+  const elements = Object.fromEntries(definition.dataElements.map(({ label, settings }) => [label, { settings }]));
+  const usedBy = {};
+  for (const rule of definition.rules.filter(item => item.enabled !== false)) {
+    const of = type => rule.components.filter(item => item.type === type)
+      .map(item => ({ modulePath: item.name === 'data-element-change' ? 'core/dataElementChange.js' : item.name, settings: item.settings }));
+    getDENamesReferencedInRule({ name: rule.name, events: of('events'), conditions: of('conditions'), actions: of('actions') }, elements)
+      .forEach(name => (usedBy[name] ||= []).push(rule.name.slice(0, 5)));
+  }
+  return { elements, usedBy };
+}
+
+test('TagScanner finds the usage each QA item promises', () => {
+  const { elements, usedBy } = qaUsage();
+  for (const label of Object.keys(elements).filter(name => name.startsWith('QA Ref '))) assert.deepEqual(usedBy[label], ['QA 18'], label);
+  assert.ok(usedBy['QA Status'].includes('QA 06'));
+  assert.equal(usedBy['QA Unused'], undefined);
+  assert.equal(usedBy['QA Page Value 1'].length, 24);
+  assert.equal(usedBy['QA Page Value 20'].length, 1);
+  assert.ok(definition.rules.length > 30 && definition.dataElements.length > 30, 'three pages of 15 rows');
+});
+
+test('TagScanner finds a double-quoted dynamic qsp_ lookup', () => {
+  assert.ok(qaUsage().usedBy.qsp_campaign?.includes('QA 19'));
+});
+
 test('reports a failed build and missing credentials', async () => {
   await assert.rejects(run(fakeAdobe({ buildStatus: 'failed' })), /ended as "failed"/);
   assert.throws(() => readCredentials({ ADOBE_CLIENT_ID: 'x' }), /ADOBE_CLIENT_SECRET, ADOBE_ORG_ID/);
@@ -143,5 +200,10 @@ test('test pages block analytics and only accept Adobe-hosted libraries', () => 
   assert.ok(Object.values(pages).every(html => html.includes("img-src 'self' data:; connect-src 'self'")));
   assert.ok(pages['index.html'].includes(url) && pages['late.html'].includes(url) && !pages['no-tags.html'].includes('adobedtm'));
   assert.equal(libraryUrl({ path: 'assets.adobedtm.com', library_path: '/a/b/', library_name: 'launch.min.js' }), url);
+  assert.ok(pages['index.html'].includes('data-track="qa-hosted"') && !pages['index.html'].includes('qa-disabled'));
+  assert.ok(pages['index.html'].includes('&lt;b>markup') && !pages['index.html'].includes('<b>markup'));
+  for (const html of Object.values(pages)) {
+    for (const [, code] of html.matchAll(/<script>([^]*?)<\/script>/g)) assert.doesNotThrow(() => new Function(code));
+  }
   assert.throws(() => libraryUrl({ path: 'https://example.com', library_path: 'a', library_name: 'b.js' }), /Unexpected/);
 });

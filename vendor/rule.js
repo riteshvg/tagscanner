@@ -2290,8 +2290,8 @@ if (rule_details_node) {
       codeIconBtn.title = snippetCount === 1 ? 'View custom code' : 'View ' + snippetCount + ' custom code snippets';
       codeIconBtn.style.color = '#27c5c1';
       codeIconBtn.style.cursor = 'pointer';
-      codeIconBtn.onclick = (function (codeItems, rName, btn) {
-        return async function () {
+      tr._openCustomCode = (function (codeItems, rName) {
+        return async function (btn) {
           var origHtml = btn.innerHTML;
           btn.disabled = true;
           btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
@@ -2320,7 +2320,8 @@ if (rule_details_node) {
             showCodeModal('Custom Code: ' + rName + ' (' + resolved.length + ' snippets)', combined);
           }
         };
-      })(allCustomCode, rule.name || ('Rule ' + (i + 1)), codeIconBtn);
+      })(allCustomCode, rule.name || ('Rule ' + (i + 1)));
+      codeIconBtn.onclick = function () { tr._openCustomCode(this); };
     }
     tdCode.appendChild(codeIconBtn);
     tr.appendChild(tdCode);
@@ -3882,7 +3883,7 @@ function toggleExpand(icon, rowIndex) {
 
     function buildEventsSection() {
       var section = document.createElement('div');
-      section.className = 'expanded-section expanded-section-column';
+      section.className = 'expanded-section';
       var h4 = document.createElement('h4');
       var sectionIcon = document.createElement('i');
       sectionIcon.className = 'section-icon fas fa-bolt';
@@ -3911,7 +3912,7 @@ function toggleExpand(icon, rowIndex) {
 
     function buildConditionsSection() {
       var section = document.createElement('div');
-      section.className = 'expanded-section expanded-section-column';
+      section.className = 'expanded-section';
       var h4 = document.createElement('h4');
       var sectionIcon = document.createElement('i');
       sectionIcon.className = 'section-icon fas fa-filter';
@@ -3950,7 +3951,7 @@ function toggleExpand(icon, rowIndex) {
 
     function buildActionsSection() {
       var section = document.createElement('div');
-      section.className = 'expanded-section expanded-section-column';
+      section.className = 'expanded-section';
       var h4 = document.createElement('h4');
       var sectionIcon = document.createElement('i');
       sectionIcon.className = 'section-icon fas fa-cogs';
@@ -4002,23 +4003,35 @@ function toggleExpand(icon, rowIndex) {
     var conditionsSection = buildConditionsSection();
     var actionsSection = buildActionsSection();
 
-    var columnsWrapper = document.createElement('div');
-    columnsWrapper.className = 'expanded-content-columns';
-    columnsWrapper.appendChild(eventsSection);
-    columnsWrapper.appendChild(conditionsSection);
-    columnsWrapper.appendChild(actionsSection);
-
-    var content = document.createElement('div');
-    content.className = 'expanded-content';
-    content.appendChild(columnsWrapper);
-
-    var td = document.createElement('td');
-    td.colSpan = 6;
-    td.appendChild(content);
-
     var newExpandableRow = document.createElement('tr');
     newExpandableRow.className = 'expandable-row';
-    newExpandableRow.appendChild(td);
+
+    // One cell per table column, so each section sits under its own count.
+    function addDetailCell(section, colSpan) {
+      var td = document.createElement('td');
+      td.className = section ? 'rule-detail-cell' : 'rule-detail-spacer';
+      td.colSpan = colSpan;
+      if (section) td.appendChild(section);
+      newExpandableRow.appendChild(td);
+      return td;
+    }
+    addDetailCell(null, 2); // ID #, Rule Name
+    addDetailCell(eventsSection, 1);
+    addDetailCell(conditionsSection, 1);
+    addDetailCell(actionsSection, 1);
+    var customCodeCell = addDetailCell(null, 1);
+    if (currentRow._openCustomCode) {
+      var viewCodeBtn = document.createElement('button');
+      viewCodeBtn.type = 'button';
+      viewCodeBtn.className = 'rule-detail-code-btn';
+      viewCodeBtn.title = 'View custom code';
+      viewCodeBtn.setAttribute('aria-label', 'View custom code for ' + (rule.name || 'this rule'));
+      viewCodeBtn.innerHTML = '<i class="fas fa-code"></i>';
+      viewCodeBtn.onclick = function () { currentRow._openCustomCode(viewCodeBtn); };
+      customCodeCell.className = 'rule-detail-code-cell';
+      customCodeCell.appendChild(viewCodeBtn);
+    }
+    addDetailCell(null, 1); // Size
 
     currentRow.parentNode.insertBefore(newExpandableRow, currentRow.nextSibling);
     newExpandableRow.classList.add('active');

@@ -80,11 +80,7 @@
         margin-bottom: 16px;
         background: #f8f9fc;
       }
-      /* Legend sits above the flex row (not inside it) so columns keep width */
-      .expanded-content {
-        width: 100%;
-      }
-      .expanded-content .de-deep-scan-legend {
+      .de-detail-cell .de-deep-scan-legend {
         margin: 0 0 12px 0;
         padding: 8px 10px;
         background: #fffbeb;
@@ -218,56 +214,25 @@
         max-width: 100%;
         margin-bottom: 20px;
       }
-      /* Column widths – same pattern as Rules and Extensions tabs */
+      /* Fixed layout, as on the Rules tab: widths come from the header row, so
+         columns stay put when a row is expanded. The name takes what is left. */
+      #dataelement_details {
+        table-layout: fixed;
+      }
+      #dataelement_details th:nth-child(1) { width: 52px; }
+      #dataelement_details th:nth-child(2) { width: auto; max-width: none; }
+      #dataelement_details th:nth-child(3),
+      #dataelement_details th:nth-child(4),
+      #dataelement_details th:nth-child(5) { width: 21%; max-width: none; }
+      #dataelement_details th:nth-child(6) { width: 110px; max-width: none; }
       #dataelement_details th.de-col-id,
       #dataelement_details td.de-col-id {
-        width: 1%;
-        max-width: 52px;
-        min-width: 40px;
         white-space: nowrap;
         text-align: center;
         font-weight: 600;
       }
-      #dataelement_details th:nth-child(1),
-      #dataelement_details td:nth-child(1) {
-        text-align: center;
-        font-weight: 600;
-      }
-      /* Data Element Name – same proportion as Rules/Extensions name column */
-      #dataelement_details th:nth-child(2),
-      #dataelement_details td:nth-child(2) {
-        width: 18%;
-        min-width: 140px;
-        max-width: 240px;
-        white-space: normal;
-        word-wrap: break-word;
-      }
-      /* Used in Rules, Used in Extensions, Used in Data Elements – compact columns */
-      #dataelement_details th:nth-child(3),
-      #dataelement_details td:nth-child(3),
-      #dataelement_details th:nth-child(4),
-      #dataelement_details td:nth-child(4),
-      #dataelement_details th:nth-child(5),
-      #dataelement_details td:nth-child(5) {
-        width: 8%;
-        min-width: 80px;
-        max-width: 110px;
-        white-space: nowrap;
-        text-overflow: unset;
-        overflow: visible;
-        text-align: center;
-      }
-      /* Extra left padding on col 3 to create visual gap after name column */
-      #dataelement_details th:nth-child(3),
-      #dataelement_details td:nth-child(3) {
-        padding-left: 16px;
-      }
-      /* Custom Code column – narrow centered icon (matches Rules tab column 6) */
       #dataelement_details th:nth-child(6),
-      #dataelement_details td:nth-child(6) {
-        width: 1%;
-        min-width: 72px;
-        max-width: 90px;
+      #dataelement_details .data-displayed td:nth-child(6) {
         text-align: center;
         white-space: nowrap;
       }
@@ -335,25 +300,32 @@
       }
 
       /* Expanded row – same display style as Rules tab */
-      .expanded-content-columns {
-        display: flex;
-        flex-direction: row;
-        flex-wrap: wrap;
-        gap: 24px;
-        width: 100%;
+      #dataelement_details .expandable-row td {
+        background: #f8f9fa;
+        text-align: left;
+        vertical-align: top;
+        padding: 16px 10px 16px 12px;
+      }
+      #dataelement_details .expandable-row td:first-child {
+        border-left: 4px solid #27c5c1;
+      }
+      .de-detail-code-btn {
+        display: block;
+        margin: 0 auto;
+        padding: 4px 8px;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        background: #fff;
+        color: #5a5c69;
+        cursor: pointer;
+        font-size: 14px;
+      }
+      .de-detail-code-btn:hover {
+        color: #0e7f7b;
+        border-color: #27c5c1;
       }
       .expanded-section {
         margin-bottom: 15px;
-      }
-      .expanded-section-column {
-        flex: 1;
-        min-width: 0;
-        padding-right: 20px;
-        border-right: 1px solid #e3e6f0;
-      }
-      .expanded-section-column:last-child {
-        padding-right: 0;
-        border-right: none;
       }
       .expanded-section h4 {
         color: #555;
@@ -395,9 +367,6 @@
         width: 1em;
         flex-shrink: 0;
         margin-top: 3px;
-      }
-      .expanded-section-column {
-        text-align: left;
       }
 
       /* Rule usage modal (same pattern as Rules tab) */

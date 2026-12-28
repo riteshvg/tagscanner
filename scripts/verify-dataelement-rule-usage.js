@@ -254,7 +254,7 @@ test('references stay highlighted when formatting changes quotes or wraps lines'
   }
 });
 
-test('the data elements page builds its table and hides the loading screen', () => {
+test('the data elements page builds its table with each element\u2019s real settings', () => {
   const byId = {};
   function node(tag) {
     const own = { tag, children: [], style: {}, dataset: {}, childNodes: [], options: [] };
@@ -274,7 +274,7 @@ test('the data elements page builds its table and hides the loading screen', () 
     });
   }
   const stored = {
-    '_satellite._container.dataElements': JSON.stringify({ 'Site Name': { modulePath: 'core/src/lib/dataElements/customCode.js', settings: { source: 'return 1' } } }),
+    '_satellite._container.dataElements': JSON.stringify({ 'Site Name': { modulePath: 'core/src/lib/dataElements/customCode.js', defaultValue: 'QA Default', storageDuration: 'session', cleanText: true, forceLowerCase: true, settings: { source: 'return 1' } } }),
     '_satellite._container.rules': JSON.stringify([{ name: 'Rule', events: [{ modulePath: 'core/src/lib/events/customCode.js', settings: { source: '_satellite.getVar("Site Name")' } }] }])
   };
   const storage = { getItem: key => stored[key] || null, setItem() {}, removeItem() {} };
@@ -297,6 +297,9 @@ test('the data elements page builds its table and hides the loading screen', () 
   const table = byId.dataelement_details;
   const tbody = table.children.find(child => child.tag === 'tbody');
   assert.equal(tbody.children.filter(child => child.tag === 'tr').length, 1);
+  const row = tbody.children.find(child => child.tag === 'tr');
+  assert.deepEqual([...row._detailData.optionItems],
+    ['Storage duration: session', 'Default value: QA Default', 'Clean text: Yes', 'Force lowercase: Yes']);
 });
 
 function codeViewer() {

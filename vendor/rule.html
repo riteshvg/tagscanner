@@ -713,32 +713,41 @@
       display: table-row;
     }
 
-    .expanded-content {
+    #rule_details .expandable-row td {
       background: #f8f9fa;
-      padding: 20px;
+      text-align: left;
+      vertical-align: top;
+      font-weight: 400;
+      white-space: normal;
+    }
+
+    #rule_details .expandable-row td.rule-detail-cell {
+      padding: 16px 10px 16px 14px;
+    }
+
+    #rule_details .expandable-row td.rule-detail-code-cell {
+      padding-top: 16px;
+    }
+
+    .rule-detail-code-btn {
+      display: block;
+      margin: 0 auto;
+      padding: 4px 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      background: #fff;
+      color: #5a5c69;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .rule-detail-code-btn:hover {
+      color: #0e7f7b;
+      border-color: #27c5c1;
+    }
+
+    #rule_details .expandable-row td:first-child {
       border-left: 4px solid #ff6347;
-    }
-
-    .expanded-content-columns {
-      display: flex;
-      flex-direction: row;
-      gap: 24px;
-    }
-
-    .expanded-section {
-      margin-bottom: 15px;
-    }
-
-    .expanded-section-column {
-      flex: 1;
-      min-width: 0;
-      padding-right: 20px;
-      border-right: 1px solid #e3e6f0;
-    }
-
-    .expanded-section-column:last-child {
-      padding-right: 0;
-      border-right: none;
     }
 
     .expanded-section h4 {
@@ -991,32 +1000,19 @@
       }
     }
 
-    /* Column widths (ID shrunk via .rule-col-id; Name, Size; Events/Conditions/Actions equal) */
-    #rule_details th.rule-col-id,
-    #rule_details td.rule-col-id {
-      width: 1%;
-      max-width: 52px;
-      min-width: 40px;
-      white-space: nowrap;
+    /* Fixed layout: widths come from the header row, so columns stay put when a
+       rule is expanded. Rule Name takes whatever width is left. */
+    #rule_details {
+      table-layout: fixed;
     }
 
-    #rule_details th:nth-child(2),
-    #rule_details td:nth-child(2) {
-      width: 50%;
-      min-width: 200px;
-    }
-
+    #rule_details th:nth-child(1) { width: 52px; }
+    #rule_details th:nth-child(2) { width: auto; }
     #rule_details th:nth-child(3),
-    #rule_details td:nth-child(3),
     #rule_details th:nth-child(4),
-    #rule_details td:nth-child(4),
-    #rule_details th:nth-child(5),
-    #rule_details td:nth-child(5),
-    #rule_details th:nth-child(6),
-    #rule_details td:nth-child(6) {
-      width: 10%;
-      min-width: 90px;
-    }
+    #rule_details th:nth-child(5) { width: 19%; }
+    #rule_details th:nth-child(6) { width: 110px; max-width: none; }
+    #rule_details th:nth-child(7) { width: 100px; }
   </style>
   <!-- Remove SheetJS from head, will add at end of body -->
 </head>

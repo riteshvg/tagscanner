@@ -1395,7 +1395,7 @@
         // Alloy variable
         if (mp.indexOf('variable/index') > -1) typeLabel = 'Alloy Variable';
         var s = de.settings || {};
-        var dur = s.storeDuration || s.storageDuration ||
+        var dur = de.storageDuration || s.storeDuration || s.storageDuration ||
                   s.storage_duration || '';
         var durMap = {
           'pageview': 'Pageview',

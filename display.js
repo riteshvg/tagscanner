@@ -138,7 +138,7 @@ function buildDataElementsSheet(de) {
       typeFromPath(d.modulePath),
       extFromPath(d.modulePath),
       d.storageDuration || '',
-      (d.settings && d.settings.defaultValue) || '',
+      d.defaultValue || (d.settings && d.settings.defaultValue) || '',
       d.cleanText ? 'Yes' : 'No',
       d.forceLowerCase ? 'Yes' : 'No',
       hasCode ? 'Yes' : 'No',

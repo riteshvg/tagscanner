@@ -193,7 +193,7 @@ test('toolbar sign-in notification re-pings with the same anonymous device ID an
 test('Data Element modal close buttons and backdrops work without inline CSP-blocked handlers', () => {
   const source = fs.readFileSync(path.join(root, 'vendor/dataelement.js'), 'utf8');
   const start = source.indexOf('function closeDERuleUsageModal()');
-  const end = source.indexOf('// ── Component Detail Modal', start);
+  const end = source.length;
   assert.ok(start > 0 && end > start);
   const nodes = {};
   for (const id of ['ruleUsageModal', 'deUsageModal', 'deCodeModal']) {
@@ -444,6 +444,7 @@ test('Excel data elements and extensions preserve full code and settings', async
     '_satellite._container.dataElements': JSON.stringify({
       'Custom Code': {
         modulePath: 'core/src/lib/dataElements/customCode.js',
+        defaultValue: 'none', storageDuration: 'session', cleanText: true, forceLowerCase: true,
         settings: { source: longSource, ...settings }
       }
     }),
@@ -454,6 +455,7 @@ test('Excel data elements and extensions preserve full code and settings', async
   await context.exportFullXlsx();
   const workbook = await readWorkbook(downloads);
   const deRows = sheetRows(workbook, 'Data Elements');
+  assert.deepEqual(deRows[1].slice(4, 8), ['session', 'none', 'Yes', 'Yes']);
   assert.equal(deRows[1][9], longSource);
   assert.equal(deRows[1][10], JSON.stringify(settings));
   assert.equal(sheetRows(workbook, 'Extensions')[1][4], JSON.stringify(settings));

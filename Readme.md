@@ -115,15 +115,17 @@ The new endpoints are `emailAuthRequest` and `emailAuthVerify`. Codes are delive
 
 ## QA Property (development only)
 
-`scripts/create-qa-property.js` creates an Adobe Tags property, "TagScanner QA (automated)", with rules and data elements for testing long code, Excel Overflow, hosted code and data element usage. The items are defined in `qa/property-definition.js`.
+`scripts/create-qa-property.js` creates an Adobe Tags property, "TagScanner QA (automated)", as a testing ground for TagScanner's features, old and new. It covers rule and data element details, search, sorting and paging, usage and unused items, Flow, Variable Search, Web SDK, custom code analysis, long code, Excel Overflow and hosted code. The items, and a checklist of what each should show, are defined in `qa/property-definition.js`. Add an item there whenever a feature changes.
+
+Sign-in, AI answers, history and Store behaviour do not depend on a property, so they are not covered. Environment Override needs a second library URL.
 
 1. See the plan without contacting Adobe: `node scripts/create-qa-property.js`
 2. In Adobe Developer Console, create an OAuth Server-to-Server credential with the Experience Platform Launch API. Its product profile needs rights to manage properties, extensions and environments, and to develop. Use a sandbox company if you have one.
 3. Set `ADOBE_CLIENT_ID`, `ADOBE_CLIENT_SECRET` and `ADOBE_ORG_ID` in your terminal. Set `ADOBE_COMPANY_ID` if the credential can see more than one company, and `ADOBE_SCOPES` if Developer Console lists different scopes. Never commit these values.
 4. Create or update the property: `node scripts/create-qa-property.js --apply`
-5. Open the test pages: `python3 -m http.server 8123 --bind 127.0.0.1 --directory qa/generated`, then visit `http://127.0.0.1:8123/`
+5. Open the test pages: `python3 -m http.server 8123 --bind 127.0.0.1 --directory qa/generated`, then visit `http://127.0.0.1:8123/`. They show the checklist and have buttons that trigger the rules. `late.html` loads Tags late and `no-tags.html` has none.
 
-The script builds to Development only and never publishes. Running it again restores the defined items. Adobe Analytics uses a dummy report suite, and the test pages block its requests.
+The script builds to Development only and never publishes. Running it again restores the defined items. Adobe Analytics uses a dummy report suite, and the test pages block its requests. The Web SDK and Google Data Layer extensions are optional: if your company cannot install one, the script warns and skips the items that need it.
 
 Tests: `node --test scripts/verify-qa-property.js`
 

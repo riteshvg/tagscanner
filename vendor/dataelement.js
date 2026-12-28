@@ -598,6 +598,12 @@ if (de_details_node) {
       disabled: isComponentDisabled(de),
       typeLabel: typeLabel,
       extensionLabel: extensionLabel,
+      optionItems: [
+        'Storage duration: ' + (de.storageDuration || 'None'),
+        'Default value: ' + (de.defaultValue || 'None'),
+        'Clean text: ' + (de.cleanText ? 'Yes' : 'No'),
+        'Force lowercase: ' + (de.forceLowerCase ? 'Yes' : 'No')
+      ],
       rulesCount: ruleNames.length,
       ruleNames: ruleNames,
       baseRuleNames: ruleNames.slice(),
@@ -681,6 +687,8 @@ if (de_details_node) {
       extensionNames: row.extensionNames,
       dataElementNames: row.dataElementNames,
       extensionLabel: row.extensionLabel,
+      optionItems: row.optionItems,
+      customCodeInfo: row.customCodeInfo,
       deepScanRuleNames: row.deepScanRuleNames,
       deepScanExtensionNames: row.deepScanExtensionNames,
       deepScanDataElementNames: row.deepScanDataElementNames
@@ -710,11 +718,8 @@ if (de_details_node) {
     var nameSpan = document.createElement('span');
     nameSpan.className = 'de-name-text';
     nameSpan.textContent = row.name;
-    nameSpan.title = 'Click to view full composition';
+    nameSpan.title = 'Click to show details';
     nameSpan.style.cursor = 'pointer';
-    nameSpan.addEventListener('click', (function (r) {
-      return function (e) { e.stopPropagation(); showDEModal(r); };
-    })(row));
     tdName.appendChild(nameExpandIcon);
     tdName.appendChild(nameSpan);
     if (row.disabled === true) {
@@ -734,7 +739,6 @@ if (de_details_node) {
     tr.appendChild(tdName);
 
     var tdRules = document.createElement('td');
-    tdRules.style.textAlign = 'center';
     var rulesWrap = document.createElement('span');
     rulesWrap.className = 'de-col-icon ' + (row.rulesCount > 0 ? 'de-col-icon-has' : 'de-col-icon-empty');
     updateDEUsageWrap(rulesWrap, row.rulesCount, row.baseRuleNames.length, row.deepScanRuleNames, 'rule', 'rules');
@@ -744,7 +748,6 @@ if (de_details_node) {
     tr.appendChild(tdRules);
 
     var tdExt = document.createElement('td');
-    tdExt.style.textAlign = 'center';
     var extWrap = document.createElement('span');
     extWrap.className = 'de-col-icon ' + (row.extensionsCount > 0 ? 'de-col-icon-has' : 'de-col-icon-empty');
     updateDEUsageWrap(extWrap, row.extensionsCount, row.baseExtensionNames.length, row.deepScanExtensionNames, 'extension', 'extensions');
@@ -753,7 +756,6 @@ if (de_details_node) {
     tr.appendChild(tdExt);
 
     var tdDE = document.createElement('td');
-    tdDE.style.textAlign = 'center';
     var deWrap = document.createElement('span');
     deWrap.className = 'de-col-icon ' + (row.dataElementsCount > 0 ? 'de-col-icon-has' : 'de-col-icon-empty');
     updateDEUsageWrap(deWrap, row.dataElementsCount, row.baseDataElementNames.length, row.deepScanDataElementNames, 'data element', 'data elements');
@@ -793,34 +795,7 @@ if (de_details_node) {
       codeBtn.title = 'View custom code';
       codeBtn.style.color = '#27c5c1';
       codeBtn.style.cursor = 'pointer';
-      codeBtn.onclick = function (deName, ci, btnRef, extLabel) {
-        return function () {
-          if (!ci || !ci.hasCode) return;
-          if (ci.kind === 'url') {
-            var iconEl = btnRef.querySelector('i');
-            btnRef.disabled = true;
-            if (iconEl) iconEl.className = 'fas fa-spinner fa-spin';
-            fetchHostedCode(ci.text)
-              .then(function (txt) {
-                showDECodeModal('Custom code: ' + deName, txt, null, extLabel);
-              })
-              .catch(function (e) {
-                showDECodeModal(
-                  'Hosted custom code URL: ' + deName,
-                  'Failed to fetch hosted script.\nURL: ' + ci.text + '\n\nError: ' + ((e && e.message) || String(e)),
-                  null,
-                  extLabel
-                );
-              })
-              .then(function () {
-                btnRef.disabled = false;
-                if (iconEl) iconEl.className = 'fas fa-code';
-              });
-            return;
-          }
-          showDECodeModal('Custom code: ' + deName, ci.text, null, extLabel);
-        };
-      }(row.name, codeInfo, codeBtn, row.extensionLabel);
+      codeBtn.onclick = customCodeOpener(row.name, codeInfo, codeBtn, row.extensionLabel);
     }
     tdCode.appendChild(codeBtn);
     tr.appendChild(tdCode);
@@ -846,6 +821,35 @@ if (de_details_node) {
     }
   }, true);
 
+  function customCodeOpener(deName, ci, btnRef, extLabel) {
+    return function () {
+      if (!ci || !ci.hasCode) return;
+      if (ci.kind === 'url') {
+        var iconEl = btnRef.querySelector('i');
+        btnRef.disabled = true;
+        if (iconEl) iconEl.className = 'fas fa-spinner fa-spin';
+        fetchHostedCode(ci.text)
+          .then(function (txt) {
+            showDECodeModal('Custom code: ' + deName, txt, null, extLabel);
+          })
+          .catch(function (e) {
+            showDECodeModal(
+              'Hosted custom code URL: ' + deName,
+              'Failed to fetch hosted script.\nURL: ' + ci.text + '\n\nError: ' + ((e && e.message) || String(e)),
+              null,
+              extLabel
+            );
+          })
+          .then(function () {
+            btnRef.disabled = false;
+            if (iconEl) iconEl.className = 'fas fa-code';
+          });
+        return;
+      }
+      showDECodeModal('Custom code: ' + deName, ci.text, null, extLabel);
+    };
+  }
+
   // Expandable row: show which rules, extensions, and data elements use this DE
   function toggleDEExpand(icon, rowIndex) {
     var mainRows = Array.from(tbody.querySelectorAll('tr.data-displayed'));
@@ -870,25 +874,40 @@ if (de_details_node) {
     var data = currentRow._detailData;
     if (!data) return;
 
-    var td = document.createElement('td');
-    td.colSpan = 6;
-    td.style.padding = '12px';
-    td.style.backgroundColor = '#f8f9fa';
-    td.style.border = '1px solid #ddd';
-    td.style.textAlign = 'left';
+    var newExpandableRow = document.createElement('tr');
+    newExpandableRow.className = 'expandable-row active';
 
-    var outer = document.createElement('div');
-    outer.className = 'expanded-content';
-    var columnsWrap = document.createElement('div');
-    columnsWrap.className = 'expanded-content-columns';
+    // One cell per table column, so each usage list sits under its own count.
+    function addDetailCell(colSpan) {
+      var td = document.createElement('td');
+      td.className = 'de-detail-cell';
+      td.colSpan = colSpan;
+      newExpandableRow.appendChild(td);
+      return td;
+    }
+    var aboutCell = addDetailCell(2); // ID #, Data Element Name
+    var rulesCell = addDetailCell(1);
+    var extensionsCell = addDetailCell(1);
+    var dataElementsCell = addDetailCell(1);
+    var customCodeCell = addDetailCell(1);
+    if (data.customCodeInfo && data.customCodeInfo.hasCode) {
+      var viewCodeBtn = document.createElement('button');
+      viewCodeBtn.type = 'button';
+      viewCodeBtn.className = 'de-detail-code-btn';
+      viewCodeBtn.title = 'View custom code';
+      viewCodeBtn.setAttribute('aria-label', 'View custom code for ' + data.deName);
+      viewCodeBtn.innerHTML = '<i class="fas fa-code"></i>';
+      viewCodeBtn.onclick = customCodeOpener(data.deName, data.customCodeInfo, viewCodeBtn, data.extensionLabel);
+      customCodeCell.appendChild(viewCodeBtn);
+    }
 
-    function addSection(title, iconClass, items, options) {
+    function addSection(parent, title, iconClass, items, options) {
       var deepScanItems = options && options.deepScanItems ? options.deepScanItems : [];
       function isDeepScanItem(item) {
         return deepScanItems.indexOf(item) > -1;
       }
       var section = document.createElement('div');
-      section.className = 'expanded-section expanded-section-column';
+      section.className = 'expanded-section';
       var h = document.createElement('h4');
       var sectionIcon = document.createElement('i');
       sectionIcon.className = 'section-icon fas ' + iconClass;
@@ -948,7 +967,7 @@ if (de_details_node) {
         });
       }
       section.appendChild(ul);
-      columnsWrap.appendChild(section);
+      parent.appendChild(section);
     }
 
     var deName = data.deName || '';
@@ -961,11 +980,11 @@ if (de_details_node) {
       leg.innerHTML =
         '<span class="de-legend-swatch de-legend-swatch-deep" aria-hidden="true"></span><strong>Orange highlight</strong>: seen only in fetched hosted files (deep scan). ' +
         '<span class="de-legend-swatch de-legend-swatch-lib" aria-hidden="true"></span>Other rows: from library JSON only.';
-      outer.appendChild(leg);
+      aboutCell.appendChild(leg);
     }
     if (data.extensionLabel) {
       var extSection = document.createElement('div');
-      extSection.className = 'expanded-section expanded-section-column';
+      extSection.className = 'expanded-section';
       var extH = document.createElement('h4');
       extH.innerHTML = '<i class="section-icon fas fa-puzzle-piece"></i> Extension';
       extSection.appendChild(extH);
@@ -975,25 +994,21 @@ if (de_details_node) {
       extP.style.color = '#5a5c69';
       extP.textContent = data.extensionLabel;
       extSection.appendChild(extP);
-      columnsWrap.appendChild(extSection);
+      aboutCell.appendChild(extSection);
     }
-    addSection('Rules (' + data.ruleNames.length + ')', 'fa-gavel', data.ruleNames, {
+    addSection(aboutCell, 'Settings', 'fa-sliders-h', data.optionItems || []);
+    addSection(rulesCell, 'Rules (' + data.ruleNames.length + ')', 'fa-gavel', data.ruleNames, {
       onRuleClick: function (ruleName) { openRuleUsageModal(ruleName, deName); },
       deepScanItems: data.deepScanRuleNames || []
     });
-    addSection('Extensions (' + data.extensionNames.length + ')', 'fa-puzzle-piece', data.extensionNames, {
+    addSection(extensionsCell, 'Extensions (' + data.extensionNames.length + ')', 'fa-puzzle-piece', data.extensionNames, {
       deepScanItems: data.deepScanExtensionNames || []
     });
-    addSection('Data Elements (' + data.dataElementNames.length + ')', 'fa-database', data.dataElementNames, {
+    addSection(dataElementsCell, 'Data Elements (' + data.dataElementNames.length + ')', 'fa-database', data.dataElementNames, {
       onDEClick: function (otherDEName) { openDEUsageModal(otherDEName, deName); },
       deepScanItems: data.deepScanDataElementNames || []
     });
 
-    outer.appendChild(columnsWrap);
-    td.appendChild(outer);
-    var newExpandableRow = document.createElement('tr');
-    newExpandableRow.className = 'expandable-row active';
-    newExpandableRow.appendChild(td);
     tbody.insertBefore(newExpandableRow, currentRow.nextSibling);
     icon.classList.add('expanded');
     var rowIcons = currentRow.querySelectorAll('.expand-icon');
@@ -1680,6 +1695,7 @@ if (de_details_node) {
         extensionNames: row.extensionNames,
         dataElementNames: row.dataElementNames,
         extensionLabel: row.extensionLabel,
+        optionItems: row.optionItems,
         deepScanRuleNames: row.deepScanRuleNames,
         deepScanExtensionNames: row.deepScanExtensionNames,
         deepScanDataElementNames: row.deepScanDataElementNames
@@ -1691,7 +1707,7 @@ if (de_details_node) {
         if (expIcon) expIcon.classList.remove('expanded');
       }
       var cntRules = row.rulesCount;
-      var tdRules = tr.cells[3];
+      var tdRules = tr.cells[2];
       if (tdRules) {
         var rulesWrap = tdRules.querySelector('.de-col-icon');
         if (rulesWrap) {
@@ -1705,7 +1721,7 @@ if (de_details_node) {
       tr.classList.add(cntRules < 1 ? 'rule-0' : 'rule-1');
 
       var cntExt = row.extensionsCount;
-      var tdExt = tr.cells[4];
+      var tdExt = tr.cells[3];
       if (tdExt) {
         var extWrap = tdExt.querySelector('.de-col-icon');
         if (extWrap) {
@@ -1717,7 +1733,7 @@ if (de_details_node) {
       }
 
       var cntDe = row.dataElementsCount;
-      var tdDe = tr.cells[5];
+      var tdDe = tr.cells[4];
       if (tdDe) {
         var deWrap = tdDe.querySelector('.de-col-icon');
         if (deWrap) {
@@ -1970,134 +1986,4 @@ if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initDEModalCloseButtons);
 } else {
   initDEModalCloseButtons();
-}
-
-// ── Component Detail Modal ─────────────────────────────────────────────────
-function initCompModal() {
-  if (document.getElementById('comp-detail-modal')) return document.getElementById('comp-detail-modal');
-  var overlay = document.createElement('div');
-  overlay.id = 'comp-detail-modal';
-  overlay.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:9999;align-items:center;justify-content:center;';
-  var box = document.createElement('div');
-  box.style.cssText = 'background:#fff;border-radius:10px;max-width:860px;width:93%;max-height:84vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,0.35);';
-  var hdr = document.createElement('div');
-  hdr.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:#4e73df;border-radius:10px 10px 0 0;flex-shrink:0;gap:10px;';
-  var tag = document.createElement('span');
-  tag.id = 'cdm-type-tag';
-  tag.style.cssText = 'font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;background:rgba(255,255,255,0.22);color:white;padding:2px 9px;border-radius:10px;white-space:nowrap;';
-  var titleText = document.createElement('span');
-  titleText.id = 'cdm-title';
-  titleText.style.cssText = 'color:white;font-size:15px;font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
-  var closeBtn = document.createElement('button');
-  closeBtn.style.cssText = 'background:none;border:none;color:white;font-size:26px;cursor:pointer;line-height:1;padding:0;opacity:0.8;flex-shrink:0;';
-  closeBtn.textContent = '×';
-  closeBtn.onclick = function () { overlay.style.display = 'none'; };
-  hdr.appendChild(tag); hdr.appendChild(titleText); hdr.appendChild(closeBtn);
-  var body = document.createElement('div');
-  body.id = 'cdm-body';
-  body.style.cssText = 'overflow-y:auto;padding:20px 24px;flex:1;';
-  box.appendChild(hdr); box.appendChild(body);
-  overlay.appendChild(box);
-  document.body.appendChild(overlay);
-  overlay.addEventListener('click', function (e) { if (e.target === overlay) overlay.style.display = 'none'; });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') overlay.style.display = 'none'; });
-  return overlay;
-}
-function openCompModal(typeTag, name, buildFn) {
-  var overlay = initCompModal();
-  document.getElementById('cdm-type-tag').textContent = typeTag;
-  document.getElementById('cdm-title').textContent = name;
-  var body = document.getElementById('cdm-body');
-  body.innerHTML = '';
-  buildFn(body);
-  overlay.style.display = 'flex';
-}
-function cdmSection(label, iconClass, accent) {
-  var sec = document.createElement('div');
-  sec.style.cssText = 'margin-bottom:20px;';
-  var hdr = document.createElement('div');
-  hdr.style.cssText = 'font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.7px;color:' + accent + ';margin-bottom:8px;display:flex;align-items:center;gap:6px;padding-bottom:5px;border-bottom:2px solid ' + accent + '33;';
-  var ico = document.createElement('i'); ico.className = 'fas ' + iconClass;
-  hdr.appendChild(ico); hdr.appendChild(document.createTextNode(' ' + label));
-  sec.appendChild(hdr);
-  return sec;
-}
-function cdmRow(label, value) {
-  var row = document.createElement('div');
-  row.style.cssText = 'display:flex;gap:8px;margin-bottom:6px;font-size:13px;';
-  var lbl = document.createElement('span');
-  lbl.style.cssText = 'font-weight:600;color:#6b7280;min-width:130px;flex-shrink:0;';
-  lbl.textContent = label;
-  var val = document.createElement('span');
-  val.style.cssText = 'color:#2d3748;';
-  val.textContent = value || '—';
-  row.appendChild(lbl); row.appendChild(val);
-  return row;
-}
-function cdmChips(items) {
-  var wrap = document.createElement('div');
-  wrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;padding:4px 0;';
-  items.forEach(function (item) {
-    var chip = document.createElement('span');
-    chip.style.cssText = 'font-size:11.5px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:12px;padding:2px 10px;';
-    chip.textContent = item;
-    wrap.appendChild(chip);
-  });
-  return wrap;
-}
-function cdmEmpty(msg) {
-  var p = document.createElement('p');
-  p.style.cssText = 'color:#9ca3af;font-size:12px;font-style:italic;margin:4px 0 0;';
-  p.textContent = msg || 'None';
-  return p;
-}
-
-function showDEModal(row) {
-  var extLabel = row.extensionLabel || '';
-  var typeLabel = (function (mp) {
-    if (!mp) return '';
-    var parts = mp.split('/'); var fn = parts[parts.length - 1].replace('.js', '');
-    if (fn === 'index' && parts.length > 2) fn = parts[parts.length - 2];
-    return fn.replace(/([A-Z])/g, ' $1').trim();
-  })(row.modulePath || '');
-
-  openCompModal('Data Element', row.name, function (body) {
-    var infoSec = cdmSection('Details', 'fa-info-circle', '#4e73df');
-    infoSec.appendChild(cdmRow('Type', typeLabel));
-    infoSec.appendChild(cdmRow('Extension', extLabel));
-    infoSec.appendChild(cdmRow('Storage Duration', row.storageDuration || ''));
-    infoSec.appendChild(cdmRow('Default Value', row.settings && row.settings.defaultValue || ''));
-    infoSec.appendChild(cdmRow('Clean Text', row.cleanText ? 'Yes' : 'No'));
-    infoSec.appendChild(cdmRow('Force Lowercase', row.forceLowerCase ? 'Yes' : 'No'));
-    body.appendChild(infoSec);
-
-    var code = row.settings && (row.settings.source || row.settings.code);
-    if (code && typeof code === 'string' && code.trim()) {
-      var codeSec = cdmSection('Custom Code', 'fa-code', '#059669');
-      var pre = document.createElement('pre');
-      pre.style.cssText = 'font-family:monospace;font-size:10.5px;background:#1e1e1e;color:#d4d4d4;padding:10px 12px;border-radius:6px;max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-word;margin:0;';
-      var trimmed = code.trim();
-      pre.textContent = trimmed.length > 600 ? trimmed.slice(0, 600) + '…' : trimmed;
-      codeSec.appendChild(pre);
-      body.appendChild(codeSec);
-    }
-
-    var ruleNames = row.ruleNames || [];
-    var ruleSec = cdmSection('Used in Rules (' + ruleNames.length + ')', 'fa-wrench', '#d97706');
-    if (ruleNames.length === 0) { ruleSec.appendChild(cdmEmpty()); }
-    else { ruleSec.appendChild(cdmChips(ruleNames)); }
-    body.appendChild(ruleSec);
-
-    var extNames = row.extensionNames || [];
-    var extSec = cdmSection('Referenced by Extensions (' + extNames.length + ')', 'fa-puzzle-piece', '#7c3aed');
-    if (extNames.length === 0) { extSec.appendChild(cdmEmpty()); }
-    else { extSec.appendChild(cdmChips(extNames)); }
-    body.appendChild(extSec);
-
-    var deNames = row.dataElementNames || [];
-    var deSec = cdmSection('Referenced by Data Elements (' + deNames.length + ')', 'fa-sitemap', '#0891b2');
-    if (deNames.length === 0) { deSec.appendChild(cdmEmpty()); }
-    else { deSec.appendChild(cdmChips(deNames)); }
-    body.appendChild(deSec);
-  });
 }

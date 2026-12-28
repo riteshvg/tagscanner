@@ -91,7 +91,7 @@
         var item = elements[name] || {};
         var code = source(item);
         elementRows.push([index + 1, name, type(item.modulePath), extension(item.modulePath), item.storageDuration || '',
-          (item.settings && item.settings.defaultValue) || '', item.cleanText ? 'Yes' : 'No', item.forceLowerCase ? 'Yes' : 'No',
+          item.defaultValue || (item.settings && item.settings.defaultValue) || '', item.cleanText ? 'Yes' : 'No', item.forceLowerCase ? 'Yes' : 'No',
           code ? 'Yes' : 'No', code, size(item), settings(item)]);
       });
       append('Data Elements', elementRows);

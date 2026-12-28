@@ -96,7 +96,7 @@
     if (extName) chips.push(chip('chip-ext', 'fa-plug', extName));
 
     // Storage duration
-    var dur = s.storeDuration || s.storageDuration || s.storage_duration || '';
+    var dur = config.storageDuration || s.storeDuration || s.storageDuration || s.storage_duration || '';
     if (dur) chips.push(chip('chip-info', 'fa-clock', dur));
 
     // The most useful "value" field depending on DE type
@@ -114,8 +114,9 @@
     }
 
     // Default value
-    if (s.defaultValue !== undefined && s.defaultValue !== '') {
-      chips.push(chip('chip-info', 'fa-circle-dot', 'default: ' + String(s.defaultValue).slice(0, 20)));
+    var defaultValue = config.defaultValue !== undefined ? config.defaultValue : s.defaultValue;
+    if (defaultValue !== undefined && defaultValue !== '') {
+      chips.push(chip('chip-info', 'fa-circle-dot', 'default: ' + String(defaultValue).slice(0, 20)));
     }
 
     return chips.length
@@ -551,10 +552,12 @@
       detailSec.appendChild(gsRow('Name', name));
       detailSec.appendChild(gsRow('Type', moduleName(config.modulePath) || '—'));
       detailSec.appendChild(gsRow('Extension', extensionFromPath(config.modulePath) || '—'));
-      if (s.storeDuration || s.storageDuration) detailSec.appendChild(gsRow('Storage Duration', s.storeDuration || s.storageDuration));
-      if (s.defaultValue !== undefined && s.defaultValue !== '') detailSec.appendChild(gsRow('Default Value', String(s.defaultValue)));
-      if (s.cleanText !== undefined) detailSec.appendChild(gsRow('Clean Text', s.cleanText ? 'Yes' : 'No'));
-      if (s.forceLowerCase !== undefined) detailSec.appendChild(gsRow('Force Lowercase', s.forceLowerCase ? 'Yes' : 'No'));
+      var duration = config.storageDuration || s.storeDuration || s.storageDuration;
+      if (duration) detailSec.appendChild(gsRow('Storage Duration', duration));
+      var defaultValue = config.defaultValue !== undefined ? config.defaultValue : s.defaultValue;
+      if (defaultValue !== undefined && defaultValue !== '') detailSec.appendChild(gsRow('Default Value', String(defaultValue)));
+      detailSec.appendChild(gsRow('Clean Text', config.cleanText ? 'Yes' : 'No'));
+      detailSec.appendChild(gsRow('Force Lowercase', config.forceLowerCase ? 'Yes' : 'No'));
       body.appendChild(detailSec);
 
       if (s.source) {

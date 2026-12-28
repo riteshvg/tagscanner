@@ -237,7 +237,7 @@ async function exportFullXlsx() {
     var exportPropName = sessionStorage.getItem('launch_property_name') || '';
     var wsAbout = XLSX.utils.aoa_to_sheet([
       ['TagScanner', 'Adobe Tags (Launch) Inspector'],
-      ['Version', '2.5.7'],
+      ['Version', '2.5.9'],
       ['', ''],
       ['Property', exportPropName],
       ['Generated', new Date().toLocaleString()],

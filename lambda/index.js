@@ -405,7 +405,7 @@ async function autoDisableAI(reason) {
 const AA_RSID = 'ageo1xxsintagscanner';
 const AA_TRACKING_SERVER = 'adobeintriteshgupta.sc.omtrdc.net';
 const AA_ENDPOINT = `https://${AA_TRACKING_SERVER}/b/ss/${AA_RSID}/0`;
-const AA_APP_VERSION = '2.5.7';
+const AA_APP_VERSION = '2.5.9';
 
 function hashEmailSync(email) {
   if (!email) return '';
@@ -418,7 +418,8 @@ function hashEmailSync(email) {
 // Fire-and-forget GET hit to the Adobe Analytics Data Insertion API.
 // Called after each meaningful server event; never awaited so it cannot
 // add latency or break the main response path.
-function trackAA(params) {
+function trackAA(params, analyticsConsent = false) {
+  if (analyticsConsent !== true) return;
   try {
     const base = {
       // ── Required ─────────────────────────────────────────────────────────
@@ -431,6 +432,7 @@ function trackAA(params) {
       v4: AA_APP_VERSION, // eVar4: app version
     };
     const merged = Object.assign({}, base, params);
+    delete merged.v8;
     if (merged.pev2 && !merged.v9) merged.v9 = merged.pev2;
     if (merged.pageName && !merged.v11) merged.v11 = merged.pageName;
     const qs = Object.keys(merged)
@@ -969,8 +971,7 @@ async function handleChat(body, session, identity, aiConfig, todayCost) {
     v3: isAdminUser ? 'admin' : 'user',
     v5: 'Ask AI',
     v7: hashEmailSync(identity.email),
-    v8: question.trim().slice(0, 255),
-  });
+  }, body.analyticsConsent === true);
   const result = await invokeClaudeChat(messages, MAX_TOKENS_CHAT);
 
   const [queryId, newDayCost] = await Promise.all([
@@ -1027,7 +1028,7 @@ async function handleChat(body, session, identity, aiConfig, todayCost) {
     v3: isAdminUser ? 'admin' : 'user',
     v5: 'Ask AI',
     v7: hashEmailSync(identity.email),
-  });
+  }, body.analyticsConsent === true);
   return resp(200, {
     answer: result.text,
     tokens: { input: result.inputTokens, output: result.outputTokens },
@@ -1386,7 +1387,7 @@ async function handleAuth(body, sourceIp) {
     return resp(401, { error: 'Google account email is not verified.' });
   }
 
-  return createAuthenticatedSession(userInfo);
+  return createAuthenticatedSession(Object.assign({}, userInfo, { analyticsConsent: body.analyticsConsent === true }));
 }
 
 async function createAuthenticatedSession(userInfo) {
@@ -1460,7 +1461,7 @@ async function createAuthenticatedSession(userInfo) {
     events: 'event9',
     v3: isAdmin ? 'admin' : 'user',
     v7: hashEmailSync(email),
-  });
+  }, userInfo.analyticsConsent === true);
   const welcomeEmailStatus = await sendWelcomeEmail(userId, email);
   return resp(200, {
     sessionToken,
@@ -1690,7 +1691,7 @@ async function handleFeedback(body) {
       v5: 'Feedback',
       v6: rating,
       v7: hashEmailSync(session.email),
-    });
+    }, body.analyticsConsent === true);
     return resp(200, { ok: true });
   } catch (err) {
     console.error('feedback error:', err.message);
@@ -2368,6 +2369,7 @@ exports.handler = async (event) => {
 
     // ── Session ping (auth-optional — attributes to real user if signed in) ───
     if (type === 'session_ping') {
+      if (body.analyticsConsent !== true) return resp(200, { ok: true, recorded: false });
       const { clientId, siteHostname, propertyName, environment } = body;
       if (!clientId || typeof clientId !== 'string' || clientId.length > 64) {
         return resp(200, { ok: true });
@@ -2647,7 +2649,7 @@ exports.handler = async (event) => {
             : 'user',
         v5: 'Summary',
         v7: hashEmailSync(identity.email),
-      });
+      }, body.analyticsConsent === true);
       return resp(200, {
         report,
         tokens: { input: result.inputTokens, output: result.outputTokens },
@@ -2733,7 +2735,7 @@ exports.handler = async (event) => {
             : 'user',
         v5: 'Explain',
         v7: hashEmailSync(identity.email),
-      });
+      }, body.analyticsConsent === true);
       return resp(200, {
         explanation,
         tokens: { input: result.inputTokens, output: result.outputTokens },

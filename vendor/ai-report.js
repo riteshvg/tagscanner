@@ -324,7 +324,7 @@
       }
     });
 
-    document.getElementById('save-config').addEventListener('click', function () {
+    document.getElementById('save-config').addEventListener('click', async function () {
       var config = {
         endpoint: document.getElementById('azure-endpoint').value.trim(),
         key: document.getElementById('azure-key').value.trim(),
@@ -334,6 +334,8 @@
         showValidationResult(false, 'Please fill in Endpoint, API key, and Deployment name before saving.');
         return;
       }
+      try { await window.TagScannerAuth.requestHostPermission(config.endpoint); }
+      catch (err) { showValidationResult(false, err.message); return; }
       saveConfig(config, function () {
         var msg = document.getElementById('config-saved-msg');
         msg.style.display = 'inline';
@@ -349,7 +351,7 @@
       });
     });
 
-    document.getElementById('validate-config').addEventListener('click', function () {
+    document.getElementById('validate-config').addEventListener('click', async function () {
       var config = {
         endpoint: document.getElementById('azure-endpoint').value.trim(),
         key: document.getElementById('azure-key').value.trim(),
@@ -359,6 +361,8 @@
         showValidationResult(false, 'Please fill in Endpoint, API key, and Deployment name.');
         return;
       }
+      try { await window.TagScannerAuth.requestHostPermission(config.endpoint); }
+      catch (err) { showValidationResult(false, err.message); return; }
       showValidationResult(null, 'Validating…');
       var btn = document.getElementById('validate-config');
       btn.disabled = true;
@@ -372,7 +376,7 @@
       });
     });
 
-    document.getElementById('generate-report').addEventListener('click', function () {
+    document.getElementById('generate-report').addEventListener('click', async function () {
       var btn = document.getElementById('generate-report');
       var config = {
         endpoint: document.getElementById('azure-endpoint').value.trim(),
@@ -383,6 +387,14 @@
         alert('Please set Azure OpenAI endpoint, API key, and deployment name.');
         return;
       }
+      if (!document.getElementById('azure-data-consent').checked) {
+        alert('Confirm that you agree and are authorized to share this property data with your Azure OpenAI endpoint.');
+        return;
+      }
+      try {
+        await window.TagScannerAuth.requestHostPermission(config.endpoint);
+        if (!await window.TagScannerAuth.requireSignIn()) return;
+      } catch (err) { alert('AI report could not start: ' + err.message); return; }
       saveConfig(config);
       var output = document.getElementById('report-output');
       output.innerHTML = '<p><span class="loader-ai"></span> Generating report…</p>';

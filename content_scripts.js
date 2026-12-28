@@ -11,18 +11,6 @@ function initTagScanner() {
 let scriptURL;
 
 function myMain(evt) {
-  function injectScript(file_path, tag) {
-    // Don't re-inject if pass_satellite.js is already in the DOM
-    if (document.querySelector('script[src="' + file_path + '"]')) return;
-    var node = document.getElementsByTagName(tag)[0];
-    var script = document.createElement('script');
-    script.setAttribute('type', 'text/javascript');
-    script.setAttribute('src', file_path);
-    node.appendChild(script);
-  }
-
-  injectScript(chrome.runtime.getURL('pass_satellite.js'), 'body');
-
   let a = [...document.querySelectorAll('script')];
   a = a.filter((scpt) => scpt.src && scpt.src.includes('assets.adobedtm.com'));
   if (a.length > 0) {
@@ -39,6 +27,7 @@ if (document.readyState === 'complete') {
 
 //Listening for message from pass_satellite.js
 let satellite = {};
+let snapshotError = '';
 // let satellite = null;
 
 window.addEventListener(
@@ -46,8 +35,9 @@ window.addEventListener(
   function (event) {
     if (event.source !== window) return;
 
-    if (event.data.type === 'TAGSCANNER_FROM_PAGE') {
+    if (event.data && event.data.type === 'TAGSCANNER_FROM_PAGE') {
       satellite = event.data.essential?.satellite;
+      snapshotError = event.data.error || '';
       if (event.data.essential?.dataElementsRawCount != null) {
         satellite._rawDECount = event.data.essential.dataElementsRawCount;
       }
@@ -56,70 +46,41 @@ window.addEventListener(
   false
 );
 
-// Check every 500ms until `satellite` is not empty
-const checkSatellite = setInterval(() => {
-  if (satellite) {
-    clearInterval(checkSatellite);
-  }
-}, 500);
-
+// Keep the original message channel open until the page bridge has a snapshot.
 chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
 
   try {
+    if (request.type === 'TAGSCANNER_PREPARE_SCAN') {
+      satellite = {};
+      snapshotError = '';
+      scriptURL = '';
+      sendResponse({ ok: true });
+      return false;
+    }
     if (
       request.greeting === 'hello' ||
       (request.data && request.data.greeting === 'hello')
     ) {
-      // If message came through service worker, it might be wrapped in data property
-      const actualRequest = request.data || request;
-
-      // Re-scan the DOM for the Tags script URL at response time — on React/SPA
-      // pages the script is injected dynamically and won't be in the DOM at load.
-      if (!scriptURL) {
-        const tags = [...document.querySelectorAll('script')]
-          .filter(s => s.src && s.src.includes('assets.adobedtm.com'));
-        if (tags.length) scriptURL = tags[0].src;
-      }
-
-      if (satellite && Object.keys(satellite).length > 0) {
-        sendResponse({ satellite: satellite, scriptURL: scriptURL || '' });
-      } else {
-
-        // Run pixel/container detection now so it's ready for the error response
-        var pixelInfo = detectPixelImpl();
-
-        // If satellite data isn't ready yet, wait a bit and try again
-        setTimeout(() => {
-          // Re-scan once more before giving up
-          if (!scriptURL) {
-            const tags = [...document.querySelectorAll('script')]
-              .filter(s => s.src && s.src.includes('assets.adobedtm.com'));
-            if (tags.length) scriptURL = tags[0].src;
-          }
-          if (satellite && Object.keys(satellite).length > 0) {
-            try {
-              chrome.runtime.sendMessage({
-                satellite: satellite,
-                scriptURL: scriptURL || '',
-              });
-            } catch (err) {
-              console.error('Error sending delayed response:', err);
-            }
+      const deadline = Date.now() + 12000;
+      function respondWhenReady() {
+        try {
+          // SPA pages can inject the Adobe script after the window load event.
+          if (!scriptURL) myMain();
+          if (snapshotError) {
+            sendResponse({ error: snapshotError, pixelInfo: detectPixelImpl() });
+          } else if (satellite && satellite.property) {
+            sendResponse({ satellite: satellite, scriptURL: scriptURL || '' });
+          } else if (Date.now() < deadline) {
+            setTimeout(respondWhenReady, 250);
           } else {
-            try {
-              chrome.runtime.sendMessage({
-                type: 'CONNECTION_ERROR',
-                error: 'Could not find Adobe Tag Manager data on this page.',
-                pixelInfo: pixelInfo,
-              });
-            } catch (err) {
-              console.error('Error sending error message:', err);
-            }
+            sendResponse({ error: 'Could not find Adobe Tags data on this page after waiting 12 seconds.', pixelInfo: detectPixelImpl() });
           }
-        }, 1500);
-
-        sendResponse({ pending: true, pixelInfo: pixelInfo });
+        } catch (error) {
+          console.error('Could not read the Adobe Tags snapshot:', error);
+          sendResponse({ error: error.message });
+        }
       }
+      respondWhenReady();
     }
   } catch (error) {
     console.error('Error in content script message handler:', error);

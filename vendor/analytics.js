@@ -5,10 +5,48 @@
   var TRACKING_SERVER = 'adobeintriteshgupta.sc.omtrdc.net';
   // /0 = GET path for the Data Insertion API
   var ENDPOINT        = 'https://' + TRACKING_SERVER + '/b/ss/' + RSID + '/0';
-  var APP_VERSION     = '2.5.7';
+  var APP_VERSION     = '2.5.9';
   var ECID_KEY        = 'ts_ecid'; // replaces ts_analytics_vid
 
   var _ecid = null;
+  var CONSENT_KEY = 'tagscanner_analytics_consent_v1';
+
+  function hasConsent() {
+    return !!(window.TagScannerAuth && window.TagScannerAuth.hasAnalyticsConsent());
+  }
+
+  function showPrivacyChoices() {
+    if (document.getElementById('ts-privacy-choices')) return;
+    var notice = document.createElement('div');
+    notice.id = 'ts-privacy-choices';
+    notice.setAttribute('role', 'region');
+    notice.setAttribute('aria-label', 'Optional usage analytics');
+    notice.style.cssText = 'position:fixed;left:20px;bottom:20px;z-index:11000;max-width:420px;width:calc(100% - 40px);padding:20px;background:#fff;color:#374151;border:1px solid #d1d5db;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,0.18);font-size:13px;line-height:1.6;';
+    notice.innerHTML = '<strong>Optional usage analytics</strong><p>Analytics is off until you allow it. With permission, TagScanner sends application activity, the inspected site hostname, property name and environment, and a device identifier to our AWS service and Adobe Analytics. Signing in also links earlier visits on this device to your account and sends your user ID and hashed email to Adobe Analytics. This is not browsing-history tracking or advertising.</p><p>You can decline and still inspect, sign in, download and use AI. <a href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy and data use</a></p><button type="button" id="ts-analytics-allow" class="btn btn-primary btn-sm">Allow usage analytics</button> <button type="button" id="ts-analytics-decline" class="btn btn-outline-secondary btn-sm">Decline</button><p id="ts-privacy-error" role="alert" style="color:#b91c1c;margin:8px 0 0;"></p>';
+    document.body.appendChild(notice);
+    function choose(value) {
+      try { localStorage.setItem(CONSENT_KEY, value); }
+      catch (err) {
+        console.error('Could not save analytics consent:', err.message);
+        notice.querySelector('#ts-privacy-error').textContent = 'Could not save your choice. Your current setting is unchanged; please try again.';
+        return;
+      }
+      if (value === 'denied') {
+        if (_heartbeatTimer) clearInterval(_heartbeatTimer);
+        _heartbeatTimer = null;
+        try { sessionStorage.removeItem(SESSION_START_KEY); }
+        catch (err) { console.error('Could not clear the local analytics timer:', err.message); }
+      }
+      notice.remove();
+      window.dispatchEvent(new CustomEvent('tagscanner-analytics-consent-changed'));
+      if (value === 'granted' && getPropCtx().name && getPropCtx().name !== 'No Launch Code') {
+        startSessionTimer();
+        startHeartbeat();
+      }
+    }
+    notice.querySelector('#ts-analytics-allow').addEventListener('click', function () { choose('granted'); });
+    notice.querySelector('#ts-analytics-decline').addEventListener('click', function () { choose('denied'); });
+  }
 
   // Generates a valid 38-digit decimal ECID-format number using crypto randomness.
   // AA uses mid (ECID) for unique visitor counting via the identity graph.
@@ -71,6 +109,7 @@
   }
 
   function send(params) {
+    if (!hasConsent()) return;
     try {
       getECID(function (ecid) {
         var s = getSession();
@@ -99,8 +138,10 @@
         if (s && s.userId) base.vid = s.userId;
 
         function fire(hash) {
+          if (!hasConsent()) return;
           if (hash) base.v7 = hash;
           var merged = Object.assign({}, base, params);
+          delete merged.v8;
           if (merged.pageName && !merged.v11) merged.v11 = merged.pageName;
           var qs = Object.keys(merged).map(function (k) {
             return encodeURIComponent(k) + '=' + encodeURIComponent(merged[k] != null ? merged[k] : '');
@@ -138,6 +179,7 @@
   }
 
   function startHeartbeat() {
+    if (!hasConsent()) return;
     if (_heartbeatTimer) return; // already running
     _heartbeatTimer = setInterval(fireHeartbeat, 60000);
   }
@@ -152,6 +194,7 @@
   var SESSION_START_KEY = 'ts_session_start_ms';
 
   function startSessionTimer() {
+    if (!hasConsent()) return;
     if (sessionStorage.getItem(SESSION_START_KEY)) return; // guard against double-init
     try { sessionStorage.setItem(SESSION_START_KEY, String(Date.now())); } catch (e) {}
     send({
@@ -182,6 +225,7 @@
 
   window.TagScannerAnalytics = {
     page: function (pageName, extra) {
+      if (!hasConsent()) return;
       if (_suppressNextPageView === pageName) {
         _suppressNextPageView = null;
         return;
@@ -203,6 +247,18 @@
       }, extra || {}));
     },
     startHeartbeat:    startHeartbeat,
-    startSessionTimer: startSessionTimer
+    startSessionTimer: startSessionTimer,
+    showPrivacyChoices: showPrivacyChoices
   };
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var button = document.getElementById('privacy-choices-button');
+    if (button) button.addEventListener('click', showPrivacyChoices);
+    try {
+      if (!localStorage.getItem(CONSENT_KEY)) showPrivacyChoices();
+    } catch (err) {
+      console.error('Could not read analytics choice:', err.message);
+      showPrivacyChoices();
+    }
+  });
 })();

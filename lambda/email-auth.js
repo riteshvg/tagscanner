@@ -189,7 +189,7 @@ module.exports = function createEmailAuth({
         return response(401, { error: 'Code is expired or already used. Request a new code.' });
       }
       const id = 'email#' + crypto.createHash('sha256').update(email).digest('hex');
-      return await createSession({ id, email, name: email, picture: '' });
+      return await createSession({ id, email, name: email, picture: '', analyticsConsent: body.analyticsConsent === true });
     } catch (error) {
       return failure(error);
     }

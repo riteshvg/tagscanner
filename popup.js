@@ -4,6 +4,48 @@ var propertyName;
 var propertyId;
 var satellite = {};
 
+async function readTabSnapshot(tabId) {
+  await chrome.scripting.executeScript({
+    target: { tabId: tabId }, files: ['content_scripts.js']
+  });
+  await chrome.tabs.sendMessage(tabId, { type: 'TAGSCANNER_PREPARE_SCAN' });
+  await chrome.scripting.executeScript({
+    target: { tabId: tabId }, world: 'MAIN', files: ['pass_satellite.js']
+  });
+  var response = await chrome.tabs.sendMessage(tabId, { greeting: 'hello' });
+  if (!response || response.error || !response.satellite || !response.satellite.property) {
+    var error = new Error((response && response.error) || 'Could not read the Adobe Tags configuration on this tab.');
+    error.pixelInfo = response && response.pixelInfo;
+    throw error;
+  }
+  return response;
+}
+
+function reloadScanTab(tabId) {
+  return new Promise(function (resolve, reject) {
+    var settled = false;
+    function finish(error) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      if (error) reject(error); else resolve();
+    }
+    function onUpdated(id, change) {
+      if (id === tabId && change.status === 'complete') finish();
+    }
+    var timeout = setTimeout(function () {
+      finish(new Error('The website did not finish reloading within 30 seconds. Try again after it has loaded.'));
+    }, 30000);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    try {
+      chrome.tabs.reload(tabId, function () {
+        if (chrome.runtime.lastError) finish(new Error(chrome.runtime.lastError.message));
+      });
+    } catch (error) { finish(error); }
+  });
+}
+
 // Allow the Env Override iframe to trigger a full popup reload via postMessage
 window.addEventListener('message', function (event) {
   if (event.origin !== 'chrome-extension://' + chrome.runtime.id) return;
@@ -23,7 +65,7 @@ chrome.runtime.onMessage.addListener(function (message) {
 
 // Show release notes once per version
 (function () {
-  var RELEASE_NOTES_KEY = 'ts_release_notes_shown_v2_5_7';
+  var RELEASE_NOTES_KEY = 'ts_release_notes_shown_v2_5_9';
   chrome.storage.local.get(RELEASE_NOTES_KEY, function (data) {
     if (data[RELEASE_NOTES_KEY]) return;
     var modal = document.getElementById('release-notes-modal');
@@ -66,26 +108,10 @@ chrome.runtime.onMessage.addListener(function (message) {
   //   height: 600 // Specify the height of the new window
   // });
   //console.log('in line 19 pop up ' + tab.id);
-  if (tab.id) {
-    // Ensure content script is injected even if the tab was open before the extension was installed
-    try {
-      await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: ['content_scripts.js'],
-      });
-    } catch (e) {
-      console.warn('Unable to inject content_scripts.js via scripting API:', e);
-    }
-    //console.log('in line 14 pop up ' + tab.id);
+  if (tab && tab.id) {
     var response;
-    // console.log()
     try {
-      //console.log('inside try ' + tab.id);
-      await new Promise((resolve) => setTimeout(resolve, 3000)); // small delay to let injected script run
-
-      response = await chrome.tabs.sendMessage(tab.id, {
-        greeting: 'hello',
-      });
+      response = await readTabSnapshot(tab.id);
       // do something with response here, not outside the function
       console.log('in line 19 in popup  ' + JSON.stringify(response, null, 2));
 
@@ -179,6 +205,7 @@ chrome.runtime.onMessage.addListener(function (message) {
 
       // Session ping — records website + property; includes sessionToken if signed in
       function sendSessionPing(hostname, propName, env) {
+        if (!window.TagScannerAuth.hasAnalyticsConsent()) return;
         var _devId = sessionStorage.getItem('ts_device_id');
         if (!_devId) return;
         var _sessionToken = '';
@@ -192,7 +219,7 @@ chrome.runtime.onMessage.addListener(function (message) {
           fetch('https://ihn2pz2dbcktbxvn36g6pfptda0jfnri.lambda-url.us-east-1.on.aws/', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ type: 'session_ping', clientId: _devId, sessionToken: _sessionToken || null, siteHostname: hostname, propertyName: propName, environment: env })
+            body: JSON.stringify({ type: 'session_ping', analyticsConsent: true, clientId: _devId, sessionToken: _sessionToken || null, siteHostname: hostname, propertyName: propName, environment: env })
           }).catch(function () {});
         } catch (_) {}
       }
@@ -206,6 +233,9 @@ chrome.runtime.onMessage.addListener(function (message) {
         }
       });
       window.addEventListener('tagscanner-auth-changed', function () {
+        sendSessionPing(scanHostname, propertyName, envName);
+      });
+      window.addEventListener('tagscanner-analytics-consent-changed', function () {
         sendSessionPing(scanHostname, propertyName, envName);
       });
 
@@ -373,37 +403,34 @@ chrome.runtime.onMessage.addListener(function (message) {
           c2:       'Home'
         });
       }
-      showRefreshModal(window._tsPixelInfo || null);
+      showRefreshModal(error.pixelInfo || window._tsPixelInfo || null, error.message);
     }
   }
 })();
 
-function showRefreshModal(pixelInfo) {
+function showRefreshModal(pixelInfo, errorMessage) {
   var modal = document.getElementById('refresh-modal');
   if (!modal) return;
   modal.style.display = 'flex';
+  var status = document.getElementById('refresh-status');
+  if (status) status.textContent = errorMessage || '';
 
-  document.getElementById('refresh-tab-btn').addEventListener('click', function () {
+  document.getElementById('refresh-tab-btn').addEventListener('click', async function () {
     var btn = this;
     btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin" style="margin-right:6px;"></i>Refreshing… <span id="refresh-countdown">8</span>s';
-
-    chrome.storage.local.get('launch_tab_id', function (data) {
-      if (data.launch_tab_id) chrome.tabs.reload(data.launch_tab_id);
-    });
-
-    // Count down, then reload the popup — gives the tab time to fully load
-    // and Adobe Tags (pass_satellite.js, 3s delay) to initialize before we query it.
-    var secs = 8;
-    var ticker = setInterval(function () {
-      secs--;
-      var countEl = document.getElementById('refresh-countdown');
-      if (countEl) countEl.textContent = secs;
-      if (secs <= 0) {
-        clearInterval(ticker);
-        window.location.reload();
-      }
-    }, 1000);
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin" style="margin-right:6px;"></i>Refreshing website…';
+    if (status) status.textContent = '';
+    try {
+      var data = await chrome.storage.local.get('launch_tab_id');
+      if (!data.launch_tab_id) throw new Error('Open the website and click the TagScanner extension icon again.');
+      await reloadScanTab(data.launch_tab_id);
+      window.location.reload();
+    } catch (error) {
+      console.error('Could not refresh the scan tab:', error);
+      if (status) status.textContent = 'Refresh failed: ' + error.message;
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fas fa-sync-alt" style="margin-right:6px;"></i>Refresh Tab Now';
+    }
   });
 
   document.getElementById('refresh-modal-close').addEventListener('click', function () {

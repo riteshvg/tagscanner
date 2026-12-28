@@ -1,10 +1,16 @@
-# TagScanner 2.5.7
+# TagScanner 2.5.9
 
 TagScanner is a Chrome extension that gives Adobe Tags (Launch / Data Collection) implementers a deep, instant view into their deployed property — without leaving the browser.
 
 ## What it does
 
 TagScanner reads your active Adobe Tags container directly from the page and surfaces the information in a structured, searchable interface. No external logins, no API keys, no property access required beyond what is already deployed on the page.
+
+Inspection is local and anonymous. Downloads and hosted AI require email or Google sign-in. Optional usage analytics is off by default and can be changed through **Analytics choices** in the sidebar. See the bundled [privacy policy](privacy.html) for account storage, transactional emails, AI history and data-sharing details.
+
+Detection works on tabs that were open before installation: the popup injects the bundled bridge in Chrome's MAIN world and waits up to 12 seconds for the actual Adobe Tags snapshot, including dynamically loaded libraries. **Refresh Tab Now** waits for the website reload to complete (up to 30 seconds), then rescans automatically. This uses `activeTab`, not permanent access to every website; denied tab access and reload failures are reported explicitly.
+
+Version 2.5.9 narrows permanent host access to Adobe-hosted scripts and the exact AWS/analytics service origins. Custom Azure/Ollama/backend endpoints request site access on demand, with separate confirmation before property data or code is shared. Code used by the extension is bundled; downloaded Adobe code is treated only as export text. See [Chrome Store submission requirements](docs/CHROME_STORE_COMPLIANCE_SCAN.md) before publishing.
 
 ---
 
@@ -16,7 +22,7 @@ TagScanner reads your active Adobe Tags container directly from the page and sur
 - **Size Analysis** — breaks down the size contribution of each component to help reduce library weight
 
 ### Detailed Views
-- **Data Elements** — complete list with type, extension, custom code preview, filtering, and sorting
+- **Data Elements** — complete list with type, extension, custom code preview, filtering, and sorting. Rule-usage details show configured settings inline and retrieve hosted Adobe custom code as text, with highlighted references, source URLs, and explicit retrieval errors. Data element references are not evaluated.
 - **Rules** — full overview of every rule with its events, conditions, and actions
 - **Extensions** — installed extensions with version info and usage details
 - **Flow View** — visual map of how rules, data elements, and extensions interconnect
@@ -106,6 +112,20 @@ Email sign-in needs both the updated extension and Lambda. It remains unavailabl
 The new endpoints are `emailAuthRequest` and `emailAuthVerify`. Codes are delivered directly by SES, not an AI model; sending incurs SES and DynamoDB charges. Emails include a branded HTML layout with a selectable code, expiry/security instructions, and a matching plain-text fallback. They contain no remote images or tracking resources. Delivery/configuration failures are shown explicitly rather than reporting successful sign-in.
 
 ---
+
+## QA Property (development only)
+
+`scripts/create-qa-property.js` creates an Adobe Tags property, "TagScanner QA (automated)", with rules and data elements for testing long code, Excel Overflow, hosted code and data element usage. The items are defined in `qa/property-definition.js`.
+
+1. See the plan without contacting Adobe: `node scripts/create-qa-property.js`
+2. In Adobe Developer Console, create an OAuth Server-to-Server credential with the Experience Platform Launch API. Its product profile needs rights to manage properties, extensions and environments, and to develop. Use a sandbox company if you have one.
+3. Set `ADOBE_CLIENT_ID`, `ADOBE_CLIENT_SECRET` and `ADOBE_ORG_ID` in your terminal. Set `ADOBE_COMPANY_ID` if the credential can see more than one company, and `ADOBE_SCOPES` if Developer Console lists different scopes. Never commit these values.
+4. Create or update the property: `node scripts/create-qa-property.js --apply`
+5. Open the test pages: `python3 -m http.server 8123 --bind 127.0.0.1 --directory qa/generated`, then visit `http://127.0.0.1:8123/`
+
+The script builds to Development only and never publishes. Running it again restores the defined items. Adobe Analytics uses a dummy report suite, and the test pages block its requests.
+
+Tests: `node --test scripts/verify-qa-property.js`
 
 ## Libraries Used
 

@@ -23,6 +23,7 @@
   }
 
   async function callLambda(body) {
+    body = Object.assign({}, body, { analyticsConsent: window.TagScannerAuth.hasAnalyticsConsent() });
     var res  = await fetch(TS_PROXY_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

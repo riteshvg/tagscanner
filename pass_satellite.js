@@ -1,10 +1,14 @@
 //console.log('Loading satellite...');
 
 function getSatellite() {
-  setTimeout(() => {
+  var deadline = Date.now() + 12000;
+  function capture() {
     var main = {};
     var container = (window._satellite && window._satellite._container) || {};
-
+    if (!container.property) {
+      if (Date.now() < deadline) setTimeout(capture, 250);
+      return;
+    }
     function cloneJsonSafe(value) {
       return JSON.parse(
         JSON.stringify(value, (key, val) => {
@@ -90,24 +94,30 @@ function getSatellite() {
       return snapshot;
     }
 
-    // Capture raw count before any serialization so it reflects the true container count
-    var rawDECount = Object.keys((container && container.dataElements) || {}).length;
-
-    // Nothing to send on pages without Adobe Tags
-    if (!window._satellite) return;
-
-    main.satellite = cloneJsonSafe(container);
-    main.dataElementsRawCount = rawDECount;
     try {
-      var deSnapshot = buildDataElementsSnapshot(container);
-      if (deSnapshot && Object.keys(deSnapshot).length > 0) {
-        main.satellite.dataElements = deSnapshot;
-      }
-    } catch (deErr) {}
+      // Capture raw count before any serialization so it reflects the true container count
+      var rawDECount = Object.keys((container && container.dataElements) || {}).length;
 
-    // Namespaced type prevents collision with host-page postMessage listeners
-    window.postMessage({ type: 'TAGSCANNER_FROM_PAGE', essential: main });
-  }, 3000); // Delay execution by 3 seconds
+      // Nothing to send on pages without Adobe Tags
+      if (!window._satellite) return;
+
+      main.satellite = cloneJsonSafe(container);
+      main.dataElementsRawCount = rawDECount;
+      try {
+        var deSnapshot = buildDataElementsSnapshot(container);
+        if (deSnapshot && Object.keys(deSnapshot).length > 0) {
+          main.satellite.dataElements = deSnapshot;
+        }
+      } catch (deErr) {}
+
+      // Namespaced type prevents collision with host-page postMessage listeners
+      window.postMessage({ type: 'TAGSCANNER_FROM_PAGE', essential: main });
+    } catch (error) {
+      console.error('Could not serialize the Adobe Tags configuration:', error);
+      window.postMessage({ type: 'TAGSCANNER_FROM_PAGE', error: 'Could not serialize the Adobe Tags configuration: ' + error.message });
+    }
+  }
+  capture();
 }
 
 // Call the function to initiate the process

@@ -51,6 +51,56 @@ function metrics() {
   return context.TagScannerDashboardData;
 }
 
+test('server Adobe Analytics requires explicit true consent and never includes raw questions', () => {
+  const context = backend(async () => { throw new Error('Unexpected database call'); });
+  const hits = [];
+  context.fetch = async url => { hits.push(new URL(url)); };
+  for (const consent of [undefined, null, false, 'true', 1]) {
+    context.trackAA({ pageName: 'Test' }, consent);
+  }
+  assert.equal(hits.length, 0);
+  context.trackAA({ pageName: 'Test', v8: 'private question' }, true);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].searchParams.has('v8'), false);
+});
+
+test('server visit recording requires explicit analytics consent', async () => {
+  const writes = [];
+  const context = backend(async command => { writes.push(plain(command.input)); return {}; });
+  for (const consent of [undefined, false, 'true']) {
+    const response = await context.exports.handler({ body: JSON.stringify({
+      type: 'session_ping', clientId: 'device', analyticsConsent: consent
+    }) });
+    assert.equal(response.statusCode, 200);
+    assert.equal(JSON.parse(response.body).recorded, false);
+  }
+  assert.equal(writes.length, 0);
+  const response = await context.exports.handler({ body: JSON.stringify({
+    type: 'session_ping', clientId: 'device', analyticsConsent: true, propertyName: 'Property'
+  }) });
+  assert.equal(response.statusCode, 200);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].Item.type, 'visit');
+});
+
+test('Google and email session issuance send analytics only with explicit consent', async () => {
+  for (const provider of ['google', 'email']) {
+    for (const consent of [false, true]) {
+      const context = backend(async () => ({}));
+      const hits = [];
+      context.fetch = async url => {
+        if (url.includes('omtrdc.net')) hits.push(new URL(url));
+        return { ok: true, json: async () => ({ id: 'user', email: 'person@example.test', verified_email: true }) };
+      };
+      const response = provider === 'google'
+        ? await context.handleAuth({ googleAccessToken: 'verified', analyticsConsent: consent }, null)
+        : await context.createAuthenticatedSession({ id: 'user', email: 'person@example.test', analyticsConsent: consent });
+      assert.equal(response.statusCode, 200);
+      assert.equal(hits.length, consent ? 1 : 0);
+    }
+  }
+});
+
 test('Google sign-in preserves its verified identity and existing session issuance', async () => {
   const writes = [];
   const context = backend(async command => {

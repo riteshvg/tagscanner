@@ -406,7 +406,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (document.visibilityState === 'hidden') return false;
     var property = sessionStorage.getItem('launch_property_name');
     if (!property || property === 'No Launch Code') return false;
-    var modals = ['refresh-modal', 'release-notes-modal', 'ts-signin-overlay'];
+    var modals = ['refresh-modal', 'release-notes-modal', 'ts-signin-overlay', 'ts-privacy-choices', 'ts-consent-overlay'];
     return !modals.some(function (id) {
       var modal = document.getElementById(id);
       return modal && modal.style.display !== 'none';

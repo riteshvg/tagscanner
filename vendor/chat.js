@@ -122,6 +122,7 @@
 
   // ── Lambda call ────────────────────────────────────────────────────────────
   function callLambda(body) {
+    body = Object.assign({}, body, { analyticsConsent: window.TagScannerAuth.hasAnalyticsConsent() });
     return fetch(TS_PROXY_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1142,7 +1143,6 @@
         pageName: 'TagScanner:Ask AI',
         events:   'event2',
         v5:       'Ask AI',
-        v8:       question.slice(0, 255),
         c2:       'Ask AI'
       });
     }

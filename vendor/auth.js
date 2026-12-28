@@ -22,6 +22,46 @@
     'https://ihn2pz2dbcktbxvn36g6pfptda0jfnri.lambda-url.us-east-1.on.aws/';
   var SESSION_KEY = 'tagscanner_session';
 
+  function hasAnalyticsConsent() {
+    try { return localStorage.getItem('tagscanner_analytics_consent_v1') === 'granted'; }
+    catch (err) { console.error('Could not read analytics consent:', err.message); return false; }
+  }
+
+  async function requestHostPermission(value) {
+    var origins = (Array.isArray(value) ? value : [value]).map(function (endpoint) {
+      var url = new URL(endpoint);
+      if (url.username || url.password || (url.protocol !== 'https:' &&
+          !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)))) {
+        throw new Error('Use HTTPS, or a local HTTP endpoint without embedded credentials.');
+      }
+      return url.protocol + '//' + url.hostname + '/*';
+    });
+    if (!await chrome.permissions.request({ origins: Array.from(new Set(origins)) })) {
+      throw new Error('Site permission was declined. No request has been sent.');
+    }
+  }
+
+  function requestCustomAIConsent(endpoint) {
+    return new Promise(function (resolve, reject) {
+      var overlay = document.createElement('div');
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-label', 'Custom AI data sharing');
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:12000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;';
+      overlay.innerHTML = '<div style="background:#fff;color:#243247;padding:24px;max-width:440px;margin:20px;font:16px/1.6 Arial,sans-serif;border-radius:12px;"><strong>Share code with your configured AI provider?</strong><p>Your selected custom code and metadata will be sent to <span id="ts-custom-ai-endpoint"></span>. Only proceed if you trust this provider and are authorized to share this data.</p><button type="button" id="ts-custom-ai-allow">Allow and explain</button> <button type="button" id="ts-custom-ai-cancel">Cancel</button></div>';
+      document.body.appendChild(overlay);
+      overlay.querySelector('#ts-custom-ai-endpoint').textContent = endpoint;
+      var allow = overlay.querySelector('#ts-custom-ai-allow');
+      allow.addEventListener('click', async function () {
+        allow.disabled = true;
+        try { await requestHostPermission(endpoint); overlay.remove(); resolve(true); }
+        catch (err) { overlay.remove(); reject(err); }
+      });
+      overlay.querySelector('#ts-custom-ai-cancel').addEventListener('click', function () { overlay.remove(); resolve(false); });
+      allow.focus();
+    });
+  }
+
   // ── Session helpers ───────────────────────────────────────────────────────
 
   function getSession() {
@@ -96,6 +136,7 @@
   // ── Lambda call ───────────────────────────────────────────────────────────
 
   async function callLambda(body) {
+    body = Object.assign({}, body, { analyticsConsent: hasAnalyticsConsent() });
     var controller = new AbortController();
     var timeout = setTimeout(function () { controller.abort(); }, 15000);
     try {
@@ -205,6 +246,7 @@
         '<div role="dialog" aria-modal="true" aria-labelledby="ts-signin-title" style="background:#fff;color:#374151;border-radius:12px;padding:24px;max-width:420px;width:100%;font-family:inherit;">' +
         '<h2 id="ts-signin-title" style="font-size:20px;color:#111827;">Sign in to TagScanner</h2>' +
         '<p style="font-size:13px;">Sign in with email or Google to download reports and use AI features. You can inspect properties without signing in.</p>' +
+        '<p style="font-size:12px;line-height:1.6;">Sign-in sends your email and, for Google, your name and profile photo to our AWS service. We store your account and requested AI history. AWS SES sends verification and one-time welcome emails. Optional usage analytics can link earlier visits to your account only if you allow it. <a href="' + chrome.runtime.getURL('privacy.html') + '" target="_blank" rel="noopener noreferrer">Privacy and data use</a>.</p>' +
         '<form id="ts-email-form">' +
         '<label for="ts-signin-email">Email address</label>' +
         '<input id="ts-signin-email" type="email" autocomplete="email" required maxlength="254" style="display:block;width:100%;padding:9px;margin:6px 0 12px;">' +
@@ -334,7 +376,7 @@
 
   // ── AI features consent popup (shown once, covers both Scan and Explain) ──
 
-  var EXPLAIN_CONSENT_KEY = 'tagscanner_ai_consent_v2';
+  var EXPLAIN_CONSENT_KEY = 'tagscanner_ai_consent_v3';
 
   function requireExplainConsent() {
     if (localStorage.getItem(EXPLAIN_CONSENT_KEY) === '1') {
@@ -371,10 +413,10 @@
         '<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;',
         'padding:12px 14px;margin-bottom:16px">',
         '<ul style="margin:0;padding:0 0 0 16px;font-size:12px;color:#4b5563;line-height:1.8">',
-        '<li>Analysis is performed by AWS infrastructure — TagScanner does not store your property data on its own servers.</li>',
+        '<li>Your selected property data is processed by our AWS Lambda service and AWS Bedrock. AI questions, results and usage records are stored in AWS DynamoDB for account history, caching, support and abuse prevention.</li>',
         '<li>Custom code in your rules and data elements is included in the analysis. Common secret patterns (API keys, tokens, passwords) are <strong>automatically redacted</strong> before sending — but ensure no sensitive credentials are hardcoded in your property.</li>',
         '<li>AI responses are a starting point — always review them before making changes to your property.</li>',
-        '<li>This feature is in <strong>limited preview</strong> and a daily usage cap applies.</li>',
+        '<li>A daily usage cap applies. Optional usage analytics is separate and requires your permission. <a href="' + chrome.runtime.getURL('privacy.html') + '" target="_blank" rel="noopener noreferrer">Read the privacy policy</a>.</li>',
         '</ul></div>',
 
         '<label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;margin-bottom:18px;user-select:none">',
@@ -467,6 +509,7 @@
   // ── Public API ────────────────────────────────────────────────────────────
 
   global.TagScannerAuth = {
+    requestCustomAIConsent: requestCustomAIConsent,
     signInWithGoogle: signInWithGoogle,
     signIn: signIn,
     requireSignIn: requireSignIn,
@@ -477,5 +520,7 @@
     requireExplainConsent: requireExplainConsent,
     renderSignInBox: renderSignInBox,
     attachSignInBox: attachSignInBox,
+    hasAnalyticsConsent: hasAnalyticsConsent,
+    requestHostPermission: requestHostPermission,
   };
 })(typeof window !== 'undefined' ? window : this);

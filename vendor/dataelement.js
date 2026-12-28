@@ -103,6 +103,15 @@ if (de_details_node) {
     });
   }
 
+  function fetchRuleHostedCode(url) {
+    return chrome.runtime.sendMessage({ type: 'FETCH_HOSTED_CODE', url: url }).then(function (result) {
+      if (!result || !result.success || typeof result.code !== 'string') {
+        throw new Error((result && result.error) || 'Hosted code retrieval returned no result.');
+      }
+      return result.code;
+    });
+  }
+
   function analyzeCodeWithoutAI(code) {
     var src = String(code || '');
     if (!src.trim()) return '<p style="color:#888;font-style:italic;margin:0">No code available to analyze.</p>';
@@ -408,6 +417,10 @@ if (de_details_node) {
 
   function componentReferencesDEInRule(component, deName) {
     if (!component) return false;
+    if (window.TagScannerDataElementRefs && window.TagScannerDataElementRefs.getDENamesReferencedInRule) {
+      var refs = window.TagScannerDataElementRefs.getDENamesReferencedInRule({ events: [component] }, dataElements);
+      if (refs.indexOf(deName) !== -1) return true;
+    }
     var s = JSON.stringify(component);
     if (window.TagScannerDataElementRefs && window.TagScannerDataElementRefs.jsonMentionsDataElement) {
       if (window.TagScannerDataElementRefs.jsonMentionsDataElement(s, deName)) return true;
@@ -1064,6 +1077,8 @@ if (de_details_node) {
       '_satellite.getVar("' + deName + '")',
       "_satellite.getVar('" + deName + "')"
     ];
+    patterns.push(JSON.stringify(patterns[1]).slice(1, -1), JSON.stringify(patterns[2]).slice(1, -1));
+    patterns = patterns.filter(function (pattern, index) { return patterns.indexOf(pattern) === index; });
     for (var i = 0; i < patterns.length; i++) {
       var pe = escapeHtml(patterns[i]);
       escaped = escaped.split(pe).join('<mark class="de-highlight">' + pe + '</mark>');
@@ -1072,18 +1087,7 @@ if (de_details_node) {
   }
 
   function highlightDEInCode(code, deName) {
-    if (!deName || code == null) return escapeHtml(String(code));
-    var escaped = escapeHtml(String(code));
-    var patterns = [
-      '%' + deName + '%',
-      '_satellite.getVar("' + deName + '")',
-      "_satellite.getVar('" + deName + "')"
-    ];
-    for (var i = 0; i < patterns.length; i++) {
-      var pe = escapeHtml(patterns[i]);
-      escaped = escaped.split(pe).join('<mark class="de-highlight">' + pe + '</mark>');
-    }
-    return escaped;
+    return highlightDEInText(code, deName);
   }
 
   function collectHttpsSourcesFromRule(rule) {
@@ -1109,7 +1113,17 @@ if (de_details_node) {
     return out;
   }
 
-  function openRuleUsageModal(ruleName, deName) {
+  function hostedRuleCodeForDisplay(text) {
+    var wrapper = text.replace(/^(?:\s*(?:\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/))+/, '').trim();
+    var match = wrapper.match(/^_satellite\.__registerScript\(\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')\s*,\s*("(?:\\.|[^"\\])*")\s*,?\s*\)\s*;?$/);
+    if (!match) return { code: text, warning: '' };
+    try { return { code: JSON.parse(match[1]), warning: '' }; }
+    catch (error) {
+      return { code: text, warning: 'The wrapper could not be decoded; the complete hosted source is shown. ' + error.message };
+    }
+  }
+
+  async function openRuleUsageModal(ruleName, deName) {
     var rulesArray = getRulesArray();
     var rule = null;
     for (var i = 0; i < rulesArray.length; i++) {
@@ -1137,68 +1151,36 @@ if (de_details_node) {
     document.getElementById('ruleUsageModalTitle').textContent = 'Data element "' + deName + '" used in rule "' + (rule.name || ruleName) + '"';
     var body = document.getElementById('ruleUsageModalBody');
     body.innerHTML = '';
+    var valuesNote = document.createElement('p');
+    valuesNote.className = 'small text-muted';
+    valuesNote.textContent = 'Configured values from the captured library are shown below. Data element references are not evaluated.';
+    body.appendChild(valuesNote);
 
     var hostedSources = collectHttpsSourcesFromRule(rule);
+    var warn;
     var noJsonUsage =
       usedEvents.length === 0 && usedConditions.length === 0 && usedActions.length === 0;
     if (noJsonUsage) {
-      var warn = document.createElement('div');
+      warn = document.createElement('div');
       warn.className = 'alert alert-warning small';
       warn.style.marginBottom = '14px';
-      warn.innerHTML =
-        '<strong>No match in rule JSON.</strong> This data element was not found in this rule\u2019s events, conditions, or actions ' +
-        'as stored in the library (including inline custom code fields). ' +
-        'If you ran a <strong>deep scan</strong>, the reference may exist only inside a <strong>hosted</strong> bundle URL below.';
+      warn.textContent = hostedSources.length
+        ? 'No inline reference found. Checking hosted custom code for this data element\u2026'
+        : 'No reference to this data element was found in this rule\u2019s captured events, conditions, or actions.';
       body.appendChild(warn);
-      if (hostedSources.length > 0) {
-        var hsSection = document.createElement('div');
-        hsSection.className = 'usage-section';
-        var hsH = document.createElement('h4');
-        hsH.innerHTML = '<i class="fas fa-cloud-download-alt"></i> Hosted code URLs on this rule';
-        hsSection.appendChild(hsH);
-        var hsP = document.createElement('p');
-        hsP.className = 'small text-muted';
-        hsP.style.marginBottom = '10px';
-        hsP.textContent =
-          'These components load JavaScript from the network. TagScanner searches those files during a deep scan; open a link to inspect the bundle in the browser.';
-        hsSection.appendChild(hsP);
-        var hsUl = document.createElement('ul');
-        hsUl.className = 'expanded-detail-list';
-        hsUl.style.marginBottom = '0';
-        for (var hsi = 0; hsi < hostedSources.length; hsi++) {
-          var hs = hostedSources[hsi];
-          var hLi = document.createElement('li');
-          hLi.style.flexDirection = 'column';
-          hLi.style.alignItems = 'flex-start';
-          var line1 = document.createElement('div');
-          line1.style.fontWeight = '600';
-          line1.style.fontSize = '13px';
-          line1.textContent = hs.part + ': ' + hs.componentLabel;
-          hLi.appendChild(line1);
-          var link = document.createElement('a');
-          link.href = hs.url;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          link.textContent = hs.url.length > 120 ? hs.url.slice(0, 117) + '\u2026' : hs.url;
-          link.title = hs.url;
-          link.style.fontSize = '12px';
-          link.style.wordBreak = 'break-all';
-          link.style.marginTop = '4px';
-          hLi.appendChild(link);
-          hsUl.appendChild(hLi);
-        }
-        hsSection.appendChild(hsUl);
-        body.appendChild(hsSection);
-      } else {
-        var noUrl = document.createElement('p');
-        noUrl.className = 'small text-muted';
-        noUrl.textContent =
-          'This rule has no HTTPS hosted bundle URLs in its configuration JSON, so there is nothing further to show here.';
-        body.appendChild(noUrl);
-      }
     }
 
-    function addUsageBlock(parent, label, detailText, viewContent, viewTitle, deNameForHighlight) {
+    function addCodeViewerButton(parent, label, content) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn-view';
+      button.textContent = 'Code viewer';
+      button.title = 'Open the copy and explain tools';
+      button.onclick = function () { showDECodeModal(label, content, deName); };
+      parent.appendChild(button);
+    }
+
+    function addUsageBlock(parent, label, detailText, settingsContent, deNameForHighlight) {
       var block = document.createElement('div');
       block.className = 'de-usage-block';
       var labelEl = document.createElement('div');
@@ -1219,18 +1201,17 @@ if (de_details_node) {
         }
         block.appendChild(detail);
       }
-      if (viewContent != null) {
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn-view';
-        btn.textContent = 'View ' + (viewTitle || 'details');
-        btn.onclick = function () { showDECodeModal(viewTitle || 'Details', viewContent, deName); };
-        block.appendChild(btn);
+      if (settingsContent != null) {
+        var settings = document.createElement('pre');
+        settings.className = 'code-block';
+        settings.innerHTML = highlightDEInCode(settingsContent, deName);
+        block.appendChild(settings);
+        addCodeViewerButton(block, label, settingsContent);
       }
       parent.appendChild(block);
     }
 
-    function addSectionToModal(title, iconClass, items, getLabel, getSummary, getViewContent) {
+    function addSectionToModal(title, iconClass, items, getLabel, getSummary, getSettingsContent) {
       var section = document.createElement('div');
       section.className = 'usage-section';
       var h4 = document.createElement('h4');
@@ -1240,14 +1221,13 @@ if (de_details_node) {
       h4.appendChild(document.createTextNode(title));
       section.appendChild(h4);
       if (items.length === 0) {
-        addUsageBlock(section, 'None', '', null, null, null);
+        addUsageBlock(section, 'None', '', null, null);
       } else {
         items.forEach(function (item) {
           var lbl = getLabel(item);
           var summary = getSummary ? getSummary(item) : '';
-          var viewContent = getViewContent ? getViewContent(item) : null;
-          var viewTitle = lbl;
-          addUsageBlock(section, lbl, summary, viewContent, viewTitle, deName);
+          var settingsContent = getSettingsContent ? getSettingsContent(item) : null;
+          addUsageBlock(section, lbl, summary, settingsContent, deName);
         });
       }
       body.appendChild(section);
@@ -1263,16 +1243,66 @@ if (de_details_node) {
       addSectionToModal('Actions', 'fa-cogs', usedActions, actionLabel, null, function (a) {
         return a.settings ? JSON.stringify(a.settings, null, 2) : null;
       });
-    } else {
-      var jsonSummary = document.createElement('p');
-      jsonSummary.className = 'small text-muted';
-      jsonSummary.style.marginTop = hostedSources.length ? '12px' : '0';
-      jsonSummary.textContent =
-        'Events, conditions, and actions in this rule\u2019s library JSON do not reference this data element.';
-      body.appendChild(jsonSummary);
     }
 
     document.getElementById('ruleUsageModal').classList.add('show');
+    if (!hostedSources.length) return;
+
+    var hostedSection = document.createElement('div');
+    hostedSection.className = 'usage-section';
+    var heading = document.createElement('h4');
+    heading.textContent = 'Hosted custom code';
+    hostedSection.appendChild(heading);
+    body.appendChild(hostedSection);
+    var requests = Object.create(null);
+    var outcomes = await Promise.all(hostedSources.map(async function (source) {
+      var block = document.createElement('div');
+      block.className = 'de-usage-block';
+      var label = document.createElement('div');
+      label.className = 'label';
+      label.textContent = source.part + ': ' + source.componentLabel;
+      block.appendChild(label);
+      var link = document.createElement('a');
+      link.href = source.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = source.url;
+      link.style.wordBreak = 'break-all';
+      block.appendChild(link);
+      var status = document.createElement('p');
+      status.setAttribute('role', 'status');
+      status.textContent = 'Loading hosted source\u2026';
+      block.appendChild(status);
+      var code = document.createElement('pre');
+      code.className = 'code-block';
+      block.appendChild(code);
+      hostedSection.appendChild(block);
+      try {
+        if (!requests[source.url]) requests[source.url] = fetchRuleHostedCode(source.url);
+        var display = hostedRuleCodeForDisplay(await requests[source.url]);
+        code.innerHTML = highlightDEInCode(display.code, deName);
+        var matched = deRefInSerializedJson(display.code, deName);
+        addCodeViewerButton(block, source.componentLabel, display.code);
+        status.textContent = (matched ? 'Data element reference found in hosted code.' : 'Source loaded; no literal reference to this data element was found.')
+          + (display.warning ? ' ' + display.warning : '');
+        return { matched: matched, failed: false };
+      } catch (error) {
+        console.error('Could not load rule hosted code:', error);
+        status.setAttribute('role', 'alert');
+        status.textContent = 'Could not load hosted source: ' + error.message;
+        return { matched: false, failed: true };
+      }
+    }));
+    if (noJsonUsage) {
+      var matched = outcomes.some(function (outcome) { return outcome.matched; });
+      var failed = outcomes.some(function (outcome) { return outcome.failed; });
+      warn.className = matched ? 'alert alert-success small' : 'alert alert-warning small';
+      warn.textContent = matched
+        ? 'Data element reference found in hosted custom code.'
+        : failed
+          ? 'No inline reference found. Some hosted sources could not be retrieved, so usage could not be fully verified.'
+          : 'No literal data element reference was found in the captured settings or fetched hosted code.';
+    }
   }
 
   function showDECodeModal(title, code, deNameForHighlight, extension) {
@@ -1927,7 +1957,6 @@ if (de_details_node) {
 var set_display = document.getElementById('set_display');
 if (set_display) set_display.style.display = 'none';
 
-// Modal close functions in global scope so inline onclick and addEventListener work
 function closeDERuleUsageModal() {
   var modal = document.getElementById('ruleUsageModal');
   if (modal) modal.classList.remove('show');
@@ -1941,23 +1970,18 @@ function closeDECodeModal() {
   if (modal) modal.classList.remove('show');
 }
 
-// Attach close button listeners so cross works even when inline onclick fails (e.g. extension iframe)
 function initDEModalCloseButtons() {
   var ruleModal = document.getElementById('ruleUsageModal');
   var deUsageModal = document.getElementById('deUsageModal');
   var codeModal = document.getElementById('deCodeModal');
-  if (ruleModal) {
-    var ruleClose = ruleModal.querySelector('.de-modal-close');
-    if (ruleClose) ruleClose.addEventListener('click', closeDERuleUsageModal);
-  }
-  if (deUsageModal) {
-    var deUsageClose = deUsageModal.querySelector('.de-modal-close');
-    if (deUsageClose) deUsageClose.addEventListener('click', closeDEDeUsageModal);
-  }
-  if (codeModal) {
-    var codeClose = codeModal.querySelector('.de-modal-close');
-    if (codeClose) codeClose.addEventListener('click', closeDECodeModal);
-  }
+  [[ruleModal, closeDERuleUsageModal], [deUsageModal, closeDEDeUsageModal], [codeModal, closeDECodeModal]]
+    .forEach(function (entry) {
+      var modal = entry[0], close = entry[1];
+      if (!modal) return;
+      var button = modal.querySelector('.de-modal-close');
+      if (button) button.addEventListener('click', close);
+      modal.addEventListener('click', function (event) { if (event.target === modal) close(); });
+    });
 }
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initDEModalCloseButtons);

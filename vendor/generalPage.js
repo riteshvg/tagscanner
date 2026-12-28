@@ -6,21 +6,10 @@
     window._satellite = window._satellite || {};
     window._satellite._container = window._satellite._container || {};
     window._satellite._container.rules = Array.isArray(rules) ? rules : (rules.rules && Array.isArray(rules.rules) ? rules.rules : []);
-  } catch (e) {}
+    window._satellite._container.extensions = JSON.parse(sessionStorage.getItem('_satellite._container.extension') || '{}');
+  } catch (e) { console.error('Could not read the captured Adobe Tags configuration:', e); }
 })();
 
-var appendScript = sessionStorage.getItem('unique_launch_code');
-  let value = document.getElementById('original_launch_code');
-  // Do not inject remote script (Chrome Web Store policy: no remotely hosted code)
-  if (appendScript && (appendScript.indexOf('http://') !== 0 && appendScript.indexOf('https://') !== 0)) {
-    var head_node = document.getElementsByTagName("head")[0];
-    if (head_node) {
-      var launch_script = document.createElement("script");
-      launch_script.src = appendScript;
-      launch_script.id = "original_launch_code";
-      head_node.appendChild(launch_script);
-    }
-  }
   var view_aa_variables = document.getElementsByClassName('view_analytics_variables')[0];
   if (view_aa_variables) {
     view_aa_variables.id = 'analytics_variables';
@@ -180,7 +169,7 @@ var appendScript = sessionStorage.getItem('unique_launch_code');
         }
 
         //Analytics extensions variable code
-        const aa_extension = _satellite._container.extensions['adobe-analytics'];
+        const aa_extension = _satellite._container.extensions['adobe-analytics'] || {};
         let aa_extension_evar = "",aa_extension_prop = "",aa_extension_event = "";
         if(aa_extension.settings && aa_extension.settings.trackerProperties){
           if(aa_extension.settings.trackerProperties.eVars && aa_extension.settings.trackerProperties.eVars.length > 0 ){
@@ -194,8 +183,8 @@ var appendScript = sessionStorage.getItem('unique_launch_code');
             }
           }
         }
-        if(_satellite._container.extensions['adobe-analytics'].settings && _satellite._container.extensions['adobe-analytics'].settings.customSetup && _satellite._container.extensions['adobe-analytics'].settings.customSetup.source){
-          var aa_customsetup = _satellite._container.extensions['adobe-analytics'].settings.customSetup.source.toString();
+        if(aa_extension.settings && aa_extension.settings.customSetup && aa_extension.settings.customSetup.source){
+          var aa_customsetup = aa_extension.settings.customSetup.source.toString();
           let aa_evars_custom = aa_customsetup.split('eVar');
           for(len=1;len<aa_evars_custom.length;len++){
             if(Number(aa_evars_custom[len][0]) > -1){
@@ -328,4 +317,3 @@ set_display = document.getElementById('set_display');
       document.getElementById('display_message').style.display = 'block';
     }
   } 
- }

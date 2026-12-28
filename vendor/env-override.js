@@ -139,7 +139,7 @@
     overrideUrl.focus();
   });
 
-  enableBtn.addEventListener('click', function () {
+  enableBtn.addEventListener('click', async function () {
     enableBtn.disabled = true;
 
     // ── Disable ──────────────────────────────────────────────────────────
@@ -178,6 +178,13 @@
       return;
     }
 
+    try {
+      await window.parent.TagScannerAuth.requestHostPermission([prodUrl, targetUrl]);
+    } catch (err) {
+      alert('Override permission error: ' + err.message);
+      enableBtn.disabled = false;
+      return;
+    }
     chrome.runtime.sendMessage({
       type:        'SET_ENV_OVERRIDE',
       prodUrl:     prodUrl,

@@ -50,6 +50,9 @@ function buildExplainPrompt(code, metadata) {
 }
 
 async function explainViaOllama(code, metadata, cfg) {
+  if (!await window.TagScannerAuth.requestCustomAIConsent(cfg.ollamaEndpoint)) {
+    throw new Error('Custom AI data sharing was cancelled');
+  }
   var prompt = buildExplainPrompt(code, metadata);
   var response = await fetch(cfg.ollamaEndpoint + '/api/generate', {
     method: 'POST',
@@ -70,6 +73,9 @@ async function explainViaOllama(code, metadata, cfg) {
 async function explainViaBackend(code, metadata, cfg) {
   if (!cfg.backendEndpoint || cfg.backendEndpoint.indexOf('your-backend.example.com') > -1) {
     throw new Error('Backend endpoint not configured');
+  }
+  if (!await window.TagScannerAuth.requestCustomAIConsent(cfg.backendEndpoint)) {
+    throw new Error('Custom AI data sharing was cancelled');
   }
   var response = await fetch(cfg.backendEndpoint, {
     method: 'POST',

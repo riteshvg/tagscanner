@@ -212,6 +212,7 @@ function frontend(fetchHandler = async () => ({ ok: true, json: async () => ({})
   };
   const context = vm.createContext({
     document, console, fetch: fetchHandler, AbortController,
+    chrome: { runtime: { getURL: name => 'chrome-extension://test/' + name } },
     setTimeout, clearTimeout, URL, URLSearchParams,
     localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
     CustomEvent: class { constructor(type) { this.type = type; } },
@@ -224,6 +225,94 @@ function frontend(fetchHandler = async () => ({ ok: true, json: async () => ({})
 }
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('optional analytics stays off until allowed, excludes raw questions, and stops after withdrawal', async () => {
+  const app = frontend();
+  const hits = [];
+  const intervals = new Set();
+  const localSession = new Map();
+  app.context.sessionStorage = {
+    getItem: key => localSession.get(key) || '',
+    setItem: (key, value) => localSession.set(key, value),
+    removeItem: key => localSession.delete(key)
+  };
+  app.context.setInterval = () => { intervals.add(1); return 1; };
+  app.context.clearInterval = id => intervals.delete(id);
+  app.context.chrome.storage = { local: { get: (_, cb) => cb({ ts_ecid: '12345678' }) } };
+  app.context.fetch = async url => { hits.push(new URL(url)); };
+  vm.runInContext(fs.readFileSync(path.join(root, 'vendor/analytics.js'), 'utf8'), app.context);
+  const analytics = app.context.TagScannerAnalytics;
+  analytics.track('Before consent');
+  analytics.page('Before consent');
+  analytics.startHeartbeat();
+  assert.equal(hits.length, 0);
+  assert.equal(intervals.size, 0);
+  analytics.showPrivacyChoices();
+  app.nodes.get('ts-analytics-allow').events.click();
+  assert.equal(app.context.TagScannerAuth.hasAnalyticsConsent(), true);
+  analytics.track('Question', { v8: 'private question' });
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].searchParams.has('v8'), false);
+  analytics.startHeartbeat();
+  assert.equal(intervals.size, 1);
+  localSession.set('ts_session_start_ms', '123');
+  analytics.showPrivacyChoices();
+  app.nodes.get('ts-analytics-decline').events.click();
+  assert.equal(app.context.TagScannerAuth.hasAnalyticsConsent(), false);
+  assert.equal(intervals.size, 0);
+  assert.equal(localSession.has('ts_session_start_ms'), false);
+  analytics.track('After withdrawal');
+  assert.equal(hits.length, 1);
+});
+
+test('withdrawing analytics during asynchronous identity retrieval prevents the pending request', () => {
+  const app = frontend();
+  let completeIdentity;
+  const hits = [];
+  app.storage.set('tagscanner_analytics_consent_v1', 'granted');
+  app.context.sessionStorage = { getItem: () => '' };
+  app.context.chrome.storage = { local: { get: (_, cb) => { completeIdentity = cb; } } };
+  app.context.fetch = async url => { hits.push(url); };
+  vm.runInContext(fs.readFileSync(path.join(root, 'vendor/analytics.js'), 'utf8'), app.context);
+  app.context.TagScannerAnalytics.track('Pending');
+  app.storage.set('tagscanner_analytics_consent_v1', 'denied');
+  completeIdentity({ ts_ecid: 'existing-ecid' });
+  assert.equal(hits.length, 0);
+});
+
+test('custom endpoints request only their host and reject unsafe URLs or denied permissions', async () => {
+  const app = frontend();
+  const requests = [];
+  app.context.chrome.permissions = { request: async request => { requests.push(request); return true; } };
+  await app.context.TagScannerAuth.requestHostPermission('http://127.0.0.1:11434/api/generate');
+  assert.deepEqual(Array.from(requests[0].origins), ['http://127.0.0.1/*']);
+  await app.context.TagScannerAuth.requestHostPermission('https://example.test/ai');
+  assert.deepEqual(Array.from(requests[1].origins), ['https://example.test/*']);
+  await app.context.TagScannerAuth.requestHostPermission(['https://source.test/file.js', 'https://target.test/file.js']);
+  assert.deepEqual(Array.from(requests[2].origins), ['https://source.test/*', 'https://target.test/*']);
+  for (const url of ['http://example.test/ai', 'https://user:secret@example.test', 'javascript:alert(1)']) {
+    await assert.rejects(app.context.TagScannerAuth.requestHostPermission(url), /HTTPS/);
+  }
+  assert.equal(requests.length, 3);
+  app.context.chrome.permissions.request = async () => false;
+  await assert.rejects(app.context.TagScannerAuth.requestHostPermission('https://example.test'), /declined/);
+});
+
+test('custom AI consent requests host access only from the allow button; cancellation shares nothing', async () => {
+  const app = frontend();
+  const requests = [];
+  app.context.chrome.permissions = { request: async request => { requests.push(request); return true; } };
+  const consent = app.context.TagScannerAuth.requestCustomAIConsent('https://example.test/ai');
+  assert.equal(requests.length, 0);
+  assert.equal(app.nodes.get('ts-custom-ai-endpoint').textContent, 'https://example.test/ai');
+  await app.nodes.get('ts-custom-ai-allow').events.click();
+  assert.equal(await consent, true);
+  assert.equal(requests.length, 1);
+  const cancelled = app.context.TagScannerAuth.requestCustomAIConsent('https://another.test/ai');
+  app.nodes.get('ts-custom-ai-cancel').events.click();
+  assert.equal(await cancelled, false);
+  assert.equal(requests.length, 1);
+});
 
 function reminderFrontend(options = {}) {
   const app = frontend();
@@ -361,6 +450,7 @@ test('successful sign-in notifies same-page tracking and refreshes the sidebar',
 
 test('Analytics keeps the anonymous ECID and adds only the verified ID and hashed email after sign-in', async () => {
   const app = frontend();
+  app.storage.set('tagscanner_analytics_consent_v1', 'granted');
   const hits = [];
   const ecid = '12345678901234567890123456789012345678';
   let signedInHit;
@@ -486,7 +576,7 @@ test('background time and time without detected Tags do not count toward the sig
 });
 
 test('refresh and release-note dialogs prevent the delayed reminder from appearing', () => {
-  for (const id of ['refresh-modal', 'release-notes-modal']) {
+  for (const id of ['refresh-modal', 'release-notes-modal', 'ts-privacy-choices', 'ts-consent-overlay']) {
     const app = reminderFrontend();
     const modal = app.context.document.createElement('div');
     modal.id = id;

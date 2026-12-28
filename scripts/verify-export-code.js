@@ -27,7 +27,7 @@ test('updated release notes appear after an earlier version was dismissed and ea
   const version = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8')).version;
   const key = 'ts_release_notes_shown_v' + version.replace(/\./g, '_');
   for (const closeControl of ['release-notes-close', 'release-notes-close-footer', 'release-notes-modal']) {
-    const storage = { ts_release_notes_shown_v2_5_6: true };
+    const storage = { ts_release_notes_shown_v2_5_6: true, ts_release_notes_shown_v2_5_7: true };
     const nodes = {};
     for (const id of ['release-notes-modal', 'release-notes-close', 'release-notes-close-footer']) {
       nodes[id] = { style: { display: 'none' }, handlers: {},
@@ -88,7 +88,8 @@ function exportContext(data) {
     TextEncoder,
     sessionStorage: { getItem: key => data[key] || null },
     window: { parent: {}, TagScannerAuth: {
-      requireSignIn: async () => ({ sessionToken: 'test-token', userId: 'test-user' })
+      requireSignIn: async () => ({ sessionToken: 'test-token', userId: 'test-user' }),
+      hasAnalyticsConsent: () => true
     } },
     document: {
       addEventListener() {},
@@ -182,6 +183,62 @@ test('toolbar sign-in notification re-pings with the same anonymous device ID an
   assert.equal(pings[0].clientId, 'existing-device');
   assert.equal(pings[1].clientId, pings[0].clientId);
   assert.equal(pings[1].propertyName, 'Test Property');
+  assert.equal(pings[1].analyticsConsent, true);
+  result.context.window.TagScannerAuth.hasAnalyticsConsent = () => false;
+  listeners.get('tagscanner-auth-changed')();
+  listeners.get('tagscanner-analytics-consent-changed')();
+  assert.equal(pings.length, 2, 'withdrawal prevents further visit recording');
+});
+
+test('Data Element modal close buttons and backdrops work without inline CSP-blocked handlers', () => {
+  const source = fs.readFileSync(path.join(root, 'vendor/dataelement.js'), 'utf8');
+  const start = source.indexOf('function closeDERuleUsageModal()');
+  const end = source.indexOf('// ── Component Detail Modal', start);
+  assert.ok(start > 0 && end > start);
+  const nodes = {};
+  for (const id of ['ruleUsageModal', 'deUsageModal', 'deCodeModal']) {
+    let shown = true;
+    const button = { addEventListener: (_, cb) => { button.click = cb; } };
+    nodes[id] = {
+      classList: { remove: value => { assert.equal(value, 'show'); shown = false; } },
+      querySelector: () => button,
+      addEventListener: (_, cb) => { nodes[id].click = cb; },
+      get shown() { return shown; },
+      button
+    };
+  }
+  const context = vm.createContext({ document: { readyState: 'complete', getElementById: id => nodes[id] } });
+  vm.runInContext(source.slice(start, end), context);
+  for (const modal of Object.values(nodes)) {
+    modal.click({ target: modal.button });
+    assert.equal(modal.shown, true);
+    modal.click({ target: modal });
+    assert.equal(modal.shown, false);
+    modal.button.click();
+  }
+});
+
+test('legacy AA Variables reads the captured snapshot without injecting scripts or requiring an Analytics extension', () => {
+  const nodes = new Map();
+  const button = { addEventListener: (_, cb) => { button.click = cb; } };
+  const context = vm.createContext({
+    console,
+    sessionStorage: { getItem: key => key === 'unique_launch_code' ? 'javascript:throw new Error("remote")' : null },
+    document: {
+      getElementById(id) {
+        if (!nodes.has(id)) nodes.set(id, { style: {}, addEventListener: (_, cb) => { button.click = cb; } });
+        return nodes.get(id);
+      },
+      getElementsByClassName: name => name === 'view_analytics_variables' ? [button] : [],
+      getElementsByTagName: () => [],
+      createElement: () => { throw new Error('Unexpected script or element injection'); }
+    }
+  });
+  context.window = context;
+  vm.runInContext(fs.readFileSync(path.join(root, 'vendor/generalPage.js'), 'utf8'), context);
+  button.click();
+  assert.equal(nodes.get('display_message').style.display, 'block');
+  assert.equal(context._satellite._container.rules.length, 0);
 });
 
 for (const target of ['toolbar', 'home', 'rules', 'dataElements', 'extensions']) {

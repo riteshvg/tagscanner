@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TagScanner Privacy Policy</title>
+  <style>
+    body { margin: 0; padding: 32px 20px; font: 16px/1.7 Arial, Helvetica, sans-serif; color: #243247; background: #f3f4f6; }
+    main { max-width: 800px; margin: auto; padding: 32px; background: #fff; border-radius: 12px; }
+    h1, h2 { color: #111827; line-height: 1.4; }
+    h2 { margin-top: 32px; font-size: 20px; }
+    a { color: #0369a1; }
+    @media (max-width: 480px) { main { padding: 20px; } }
+  </style>
+</head>
+<body><main>
+  <h1>TagScanner Privacy Policy</h1>
+  <p>Last updated: 27 December 2026. Applies to TagScanner 2.5.9.</p>
+  <h2>What TagScanner does</h2>
+  <p>TagScanner inspects the Adobe Tags configuration on the tab you activate it on. It reads rules, data elements, extensions, custom code and property metadata for inspection, searching, dependency analysis and report generation. It does not continuously scan your browsing history. Inspection and report construction run in your browser.</p>
+  <h2>Downloads and hosted code</h2>
+  <p>Downloads require email or Google sign-in. Exported Excel and PDF files are created locally and are not uploaded by TagScanner. If you select Include hosted custom code, the extension requests the relevant scripts from assets.adobedtm.com as text, without cookies, and includes their source in your report. It never executes downloaded code. Adobe's servers receive these requests and their usual network metadata, including your IP address.</p>
+  <h2>Accounts and email</h2>
+  <p>Google sign-in sends your verified account identifier, email, name and profile photo to our AWS Lambda service. Email-code sign-in sends your email and verification details to that service. AWS SES delivers verification codes and one-time welcome emails. Codes are hashed, short-lived and single-use. We store account identity, creation and login dates, and welcome-email status in AWS DynamoDB.</p>
+  <p>Session tokens are stored locally and in AWS, and expire after 30 days. Signing out clears the local session but does not delete your account, erase server-side history, or immediately revoke the server token. Reinstalling does not create a new account when you use the same email and sign-in method. Google and email-code accounts are currently separate.</p>
+  <h2>Optional usage analytics</h2>
+  <p>Usage analytics is off until you explicitly allow it. Declining does not prevent inspection, sign-in, downloads or AI features. You can change your choice through Analytics choices in the sidebar. With consent, we send application activity, the inspected site hostname, property name and environment, and a persistent device identifier to our AWS service and Adobe Analytics. Adobe Analytics also receives an analytics identifier, feature events and network metadata such as your IP address.</p>
+  <p>After sign-in, permitted analytics includes your account identifier and a SHA-256 hash of your email. With your permission, earlier stored visits from the same device may be associated with your account where attribution is unambiguous. This does not identify other devices or merge separate accounts. A hashed email is pseudonymous, not anonymous. We do not send authentication tokens, raw email addresses, custom code or AI questions to Adobe Analytics.</p>
+  <h2>AI features</h2>
+  <p>Before your first AWS AI request, a separate consent notice explains that the selected property configuration, custom code, metadata and questions are sent to our AWS Lambda service and AWS Bedrock. Common secret patterns are redacted in the main AWS AI client before transmission; redaction is not a guarantee. Review your configuration and do not submit personal or confidential information you are not authorized to share.</p>
+  <p>AI questions, results, account identifiers, inspected-site information, token counts, costs and feedback are stored in AWS DynamoDB for account history, caching, operation and abuse prevention. Signing in alone does not run an AI analysis. Authorized administrators must limit access to these records to the disclosed operational purposes; human access to content is limited to support you explicitly request, security investigations or legal obligations.</p>
+  <p>If you configure the optional Azure OpenAI report, the selected property data and your API key are sent directly to the HTTPS endpoint you configure, after you grant that site's permission and confirm the data-sharing checkbox. The settings are stored on your device. The configured provider's privacy and retention terms apply. Optional local/custom AI integrations likewise use the endpoint you choose; do not enable an integration unless you trust its operator.</p>
+  <h2>Storage and retention</h2>
+  <p>If you submit feedback, the message, any contact details you provide and related application metadata are sent to our AWS service and stored for responding to feedback and improving the requested functionality. An external feedback form, if you choose to open it, is subject to its provider's terms.</p>
+  <p>Your browser stores the current property snapshot, settings, consent choices, session and device identifiers, and some AI results. Uninstalling or clearing extension storage removes local data. Server-side account and AI-history records are retained until deleted through an authorized deletion request; signing out or reinstalling does not erase them. Some caches and rate-limit records have configured expiry times, and database cleanup may occur later than logical expiry. Adobe and AWS infrastructure logs follow their respective configured retention policies.</p>
+  <h2>Third parties and limited use</h2>
+  <p>Service providers include Google for Google authentication, AWS Lambda, Bedrock, DynamoDB and SES for hosted services, Adobe Analytics for consented usage analytics, and Adobe-hosted script servers when requested. Custom AI endpoints are used only when you configure them. Data is transmitted using HTTPS, except an explicitly configured local HTTP service.</p>
+  <p>We do not sell user data, use it for personalized advertising, or use it to determine creditworthiness. The use of information received from Google APIs by TagScanner will adhere to the Chrome Web Store User Data Policy, including the Limited Use requirements. Data is used only to provide, secure and improve the disclosed TagScanner functionality.</p>
+  <h2>Your choices and requests</h2>
+  <p>You can decline or withdraw analytics consent, decline AI consent, sign out, clear local storage or uninstall the extension. Withdrawing analytics stops future analytics requests; it does not automatically delete records already collected. To request access or deletion of server-side records, contact <a href="mailto:tagscannerfeedback@gmail.com">tagscannerfeedback@gmail.com</a>. TagScanner is not directed at children under 13.</p>
+  <h2>Contact</h2>
+  <p>Ritesh Gupta, Developer, The Learning Project<br><a href="https://www.thelearningproject.in">www.thelearningproject.in</a><br><a href="mailto:tagscannerfeedback@gmail.com">tagscannerfeedback@gmail.com</a></p>
+  <p>TagScanner is not affiliated with or endorsed by Adobe. Material changes to data practices will be prominently disclosed in the extension before the affected optional collection begins.</p>
+</main></body></html>

@@ -8,7 +8,6 @@
   <script src="intro.js"></script>
   <link href="../vendor/fontawesome-free/css/all.min.css" rel="stylesheet" type="text/css" />
   <link href="../css/sb-admin-2.min.css" rel="stylesheet" />
-  <link href="../css/styles.css" rel="stylesheet" />
   <link href="intro.css" rel="stylesheet" />
   <style>
     table {
@@ -1023,12 +1022,6 @@
 </head>
 
 <body>
-  <script>
-    var script = document.createElement('script');
-    script.src = 'vendor/xlsx.full.min.js';
-    script.onload = function () { console.log('SheetJS loaded:', typeof XLSX); };
-    document.head.appendChild(script);
-  </script>
   <div class="loader-container" id="set_display">
     <div class="spinner"></div>
     <div class="loading-message">
@@ -1082,11 +1075,11 @@
   </div>
 
   <!-- Modal for displaying custom code -->
-  <div id="codeModal" class="modal" onclick="closeModal(event)">
-    <div class="modal-content" onclick="event.stopPropagation()">
+  <div id="codeModal" class="modal">
+    <div class="modal-content">
       <div class="modal-header">
         <h2 id="modalTitle">Custom Code</h2>
-        <span class="close" onclick="closeModal()">&times;</span>
+        <span class="close">&times;</span>
       </div>
       <div class="modal-body">
         <pre class="code-block" id="codeContent"></pre>

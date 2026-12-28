@@ -108,7 +108,7 @@
       append('Extensions', extensionRows);
     }
     append('About', [
-      ['TagScanner', 'Adobe Tags (Launch) Inspector'], ['Version', '2.5.7'], ['', ''],
+      ['TagScanner', 'Adobe Tags (Launch) Inspector'], ['Version', '2.5.9'], ['', ''],
       ['Property', data.propertyName || ''], ['Generated', new Date().toLocaleString()], ['', ''],
       ['Disclaimer', 'Provided as-is. No affiliation or endorsement from Adobe.'], ['Feedback', 'tagscannerfeedback@gmail.com']
     ]);

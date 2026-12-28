@@ -6,7 +6,6 @@
     <title>AI Property Report</title>
     <link href="../vendor/fontawesome-free/css/all.min.css" rel="stylesheet" type="text/css" />
     <link href="../css/sb-admin-2.min.css" rel="stylesheet" />
-    <link href="../css/styles.css" rel="stylesheet" />
     <style>
       .report-header {
         background-color: #4e73df;
@@ -115,6 +114,10 @@
         </div>
 
         <div>
+          <label style="display:block;font-size:13px;margin-bottom:12px;">
+            <input type="checkbox" id="azure-data-consent">
+            I agree to send the captured property configuration and custom code to my configured Azure OpenAI endpoint. I am authorized to share this data with that provider.
+          </label>
           <button type="button" class="btn btn-primary btn-generate" id="generate-report">
             <i class="fas fa-magic mr-2"></i> Generate report
           </button>

@@ -115,6 +115,7 @@ Rules: Keep purpose to 1 sentence. Limit how_it_works to 4 steps max, each under
   // ── Proxy helper ─────────────────────────────────────────────────────────────
 
   async function callProxy(proxyUrl, body) {
+    body = Object.assign({}, body, { analyticsConsent: !!(global.TagScannerAuth && global.TagScannerAuth.hasAnalyticsConsent()) });
     const res = await fetch(proxyUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

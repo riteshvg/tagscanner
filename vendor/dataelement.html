@@ -11,7 +11,6 @@
       type="text/css"
     />
     <link href="../css/sb-admin-2.min.css" rel="stylesheet" />
-    <link href="../css/styles.css" rel="stylesheet" />
     <link href="intro.css" rel="stylesheet" />
     <style>
       table {
@@ -796,33 +795,33 @@
     </div>
 
     <!-- Modal: How data element is used in a rule -->
-    <div id="ruleUsageModal" class="de-modal" onclick="if(event.target===this) window.closeDERuleUsageModal()">
-      <div class="de-modal-content" onclick="event.stopPropagation()">
+    <div id="ruleUsageModal" class="de-modal">
+      <div class="de-modal-content">
         <div class="de-modal-header">
           <h2 id="ruleUsageModalTitle">Data element used in rule</h2>
-          <button type="button" class="de-modal-close" onclick="window.closeDERuleUsageModal()" aria-label="Close">&times;</button>
+          <button type="button" class="de-modal-close" aria-label="Close">&times;</button>
         </div>
         <div class="de-modal-body" id="ruleUsageModalBody"></div>
       </div>
     </div>
 
     <!-- Modal: How data element is used in another data element -->
-    <div id="deUsageModal" class="de-modal" onclick="if(event.target===this) window.closeDEDeUsageModal()">
-      <div class="de-modal-content" onclick="event.stopPropagation()">
+    <div id="deUsageModal" class="de-modal">
+      <div class="de-modal-content">
         <div class="de-modal-header">
           <h2 id="deUsageModalTitle">Data element used in data element</h2>
-          <button type="button" class="de-modal-close" onclick="window.closeDEDeUsageModal()" aria-label="Close">&times;</button>
+          <button type="button" class="de-modal-close" aria-label="Close">&times;</button>
         </div>
         <div class="de-modal-body" id="deUsageModalBody"></div>
       </div>
     </div>
 
     <!-- Modal: View code/settings (like Rules tab) -->
-    <div id="deCodeModal" class="de-modal" onclick="if(event.target===this) window.closeDECodeModal()">
-      <div class="de-modal-content" onclick="event.stopPropagation()">
+    <div id="deCodeModal" class="de-modal">
+      <div class="de-modal-content">
         <div class="de-modal-header">
           <h2 id="deCodeModalTitle">Code</h2>
-          <button type="button" class="de-modal-close" onclick="window.closeDECodeModal()" aria-label="Close">&times;</button>
+          <button type="button" class="de-modal-close" aria-label="Close">&times;</button>
         </div>
         <div class="de-modal-body">
           <pre class="code-block" id="deCodeModalContent"></pre>

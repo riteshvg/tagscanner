@@ -3848,10 +3848,7 @@ function toggleExpand(icon, rowIndex) {
       block.className = 'expanded-detail-item-block';
       var labelRow = document.createElement('div');
       labelRow.className = 'expanded-detail-item-label';
-      var itemIcon = document.createElement('i');
-      itemIcon.className = 'item-icon fas fa-chevron-right';
-      labelRow.appendChild(itemIcon);
-      labelRow.appendChild(document.createTextNode(label));
+      labelRow.textContent = label;
       block.appendChild(labelRow);
       if (detailText) {
         var detail = document.createElement('div');

@@ -63,41 +63,25 @@
         color: #46a8f7;
         font-weight: 500;
       }
-      /* Column widths – ID, Extension Name, icon columns, Size */
-      #extension_details th.ext-col-id, #extension_details td.ext-col-id {
-        width: 1%;
-        max-width: 52px;
-        min-width: 40px;
+      /* Fixed layout, as on the Rules and Data Elements tabs: widths come from the
+         header row, so columns stay put when a row is expanded. */
+      #extension_details { table-layout: fixed; }
+      #extension_details th { max-width: none; }
+      #extension_details th:nth-child(1) { width: 52px; }
+      #extension_details th:nth-child(2) { width: auto; }
+      #extension_details th:nth-child(3),
+      #extension_details th:nth-child(4),
+      #extension_details th:nth-child(5),
+      #extension_details th:nth-child(6) { width: 15.5%; }
+      #extension_details th:nth-child(7) { width: 110px; }
+      #extension_details th:nth-child(8) { width: 90px; }
+      #extension_details .ext-col-id {
         white-space: nowrap;
         text-align: center;
         font-weight: 600;
       }
-      #extension_details th:nth-child(1), #extension_details td:nth-child(1) {
-        text-align: center;
-        font-weight: 600;
-      }
-      /* Extension Name */
-      #extension_details th:nth-child(2), #extension_details td:nth-child(2) {
-        width: 18%;
-        min-width: 140px;
-        max-width: 240px;
-        white-space: normal;
-        word-wrap: break-word;
-      }
-      /* Icon columns: Actions, Events, Conditions, Data Elements – same as Rules/Data Elements */
-      #extension_details th:nth-child(3), #extension_details td:nth-child(3),
-      #extension_details th:nth-child(4), #extension_details td:nth-child(4),
-      #extension_details th:nth-child(5), #extension_details td:nth-child(5),
-      #extension_details th:nth-child(6), #extension_details td:nth-child(6) {
-        width: 12%;
-        min-width: 90px;
-        max-width: 140px;
-        white-space: normal;
-        word-wrap: break-word;
-        text-align: center;
-        text-overflow: unset;
-        overflow: visible;
-      }
+      #extension_details th:nth-child(7),
+      #extension_details .data-displayed td:nth-child(7) { text-align: center; }
       /* Icon + count style */
       .ext-col-icon {
         display: inline-flex;
@@ -121,15 +105,9 @@
         font-weight: 600;
         color: #5a5c69;
       }
-      /* Size column */
-      #extension_details th:nth-child(7), #extension_details td:nth-child(7) {
-        width: 10%;
-        min-width: 80px;
-        max-width: 100px;
-        white-space: nowrap;
-      }
       #extension_details td.ext-size-cell {
         text-align: right;
+        white-space: nowrap;
         font-variant-numeric: tabular-nums;
       }
       #extension_details th.sortable { cursor: pointer; }
@@ -145,17 +123,24 @@
       .ext-expand-icon.expanded { transform: rotate(90deg); }
       .expandable-row { display: none; }
       .expandable-row.active { display: table-row; }
-      .ext-expanded-content { background: #f8f9fa; padding: 20px; border-left: 4px solid #46a8f7; width: 100%; }
-      .expanded-content-columns { display: flex; flex-direction: row; flex-wrap: wrap; gap: 24px; width: 100%; }
+      #extension_details .expandable-row td {
+        background: #f8f9fa;
+        text-align: left;
+        vertical-align: top;
+        padding: 16px 10px 16px 14px;
+      }
+      #extension_details .expandable-row td:first-child { border-left: 4px solid #46a8f7; }
+      .ext-code-btn { background: none; border: none; padding: 4px 8px; font-size: 16px; color: #46a8f7; cursor: pointer; }
+      .ext-code-btn:disabled { color: #ccc; cursor: default; }
+      .ext-detail-code-btn { display: block; margin: 0 auto; padding: 4px 8px; border: 1px solid #ddd; border-radius: 4px; background: #fff; color: #5a5c69; cursor: pointer; font-size: 14px; }
+      .ext-detail-code-btn:hover { color: #46a8f7; border-color: #46a8f7; }
       .expanded-section { margin-bottom: 15px; }
-      .expanded-section-column { flex: 1; min-width: 0; padding-right: 20px; border-right: 1px solid #e3e6f0; text-align: left; }
-      .expanded-section-column:last-child { padding-right: 0; border-right: none; }
       .expanded-section h4 { color: #555; font-size: 13px; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 8px; }
       .expanded-section h4 .section-icon { color: #4e73df; font-size: 14px; width: 1.25em; }
       .expanded-detail-list { list-style: none; margin: 0; padding: 0; text-align: left; }
-      .expanded-detail-list li { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; font-size: 13px; color: #5a5c69; border-bottom: 1px solid #eee; text-align: left; }
+      .expanded-detail-list li { padding: 6px 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; color: #5a5c69; border-bottom: 1px solid #eee; text-align: left; }
       .expanded-detail-list li:last-child { border-bottom: none; }
-      .expanded-detail-list .item-icon { color: #858796; font-size: 6px; width: 1em; flex-shrink: 0; margin-top: 5px; }
+      .expanded-detail-list-scroll { max-height: 264px; overflow-y: auto; border: 1px solid #e3e6f0; border-radius: 4px; padding: 0 8px; }
       /* Disabled components in compiled library */
       #extension_details tr.component-disabled {
         opacity: 0.75;
@@ -253,6 +238,9 @@
     </div>
 
     <script src="jquery/jquery.min.js"></script>
+    <script src="prettier.standalone.js"></script>
+    <script src="prettier-babel.js"></script>
+    <script src="prettier-estree.js"></script>
     <script src="extension.js"></script>
     <script src="auth.js"></script>
     <script src="xlsx.full.min.js"></script>

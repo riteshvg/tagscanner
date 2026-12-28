@@ -185,6 +185,24 @@
     }
   }
 
+  // Finds code typed into an extension's own settings, e.g. customSetup.source in Adobe Analytics.
+  function findExtensionCode(settings) {
+    var codes = [];
+    (function walk(value, path) {
+      if (value && typeof value === 'object') {
+        Object.keys(value).forEach(function (key) {
+          walk(value[key], path.concat(Array.isArray(value) ? String(Number(key) + 1) : key));
+        });
+        return;
+      }
+      if (typeof value !== 'string' || !value.trim()) return;
+      var isFunction = /^\s*(async\s+)?(function\b|\([^)]*\)\s*=>|[\w$]+\s*=>)/.test(value);
+      var isSource = /^(source|customCode)$/.test(path[path.length - 1]) && !/^\s*(https?:)?\/\/\S+\s*$/i.test(value);
+      if (isFunction || isSource) codes.push({ label: path.join(' \u203a '), code: value });
+    })(settings, []);
+    return codes;
+  }
+
   function buildTable(extObj) {
     var table = document.getElementById('extension_details');
     if (!table) return;
@@ -202,6 +220,7 @@
       { text: 'Events', tooltip: 'Extension used to trigger an Event' },
       { text: 'Conditions', tooltip: 'Extension used in a Condition' },
       { text: 'Data Elements', tooltip: 'Extension used to create a Data Element' },
+      { text: 'Custom Code', tooltip: 'Custom code saved in the extension settings' },
       { text: 'Size (KB)', tooltip: 'Approximate extension size' }
     ];
     headers.forEach(function (h, idx) {
@@ -217,7 +236,6 @@
 
     function makeIconCell(count, iconClass, title) {
       var td = document.createElement('td');
-      td.style.textAlign = 'center';
       td.setAttribute('data-sort-value', String(count));
       var span = document.createElement('span');
       span.className = 'ext-col-icon ' + (count > 0 ? 'ext-col-icon-has' : 'ext-col-icon-empty');
@@ -227,27 +245,38 @@
       return td;
     }
 
-    function buildExpandableContent(extKey, v) {
-      var wrap = document.createElement('div');
-      wrap.className = 'ext-expanded-content';
-
-      var ruleNames = Object.keys(v).filter(function (k) { return k !== 'dataelement'; });
-      var deList = v.dataelement && Array.isArray(v.dataelement) ? v.dataelement : [];
-
-      if (ruleNames.length === 0 && deList.length === 0) {
-        var empty = document.createElement('p');
-        empty.style.cssText = 'margin:0;color:#6b7280;font-size:13px;';
-        empty.textContent = 'Not used in any rule or data element.';
-        wrap.appendChild(empty);
-        return wrap;
+    function makeCodeButton(className, codes, displayName) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = className;
+      btn.innerHTML = '<i class="fas fa-code"></i>';
+      if (codes.length) {
+        btn.title = 'View custom code';
+        btn.setAttribute('aria-label', 'View custom code for ' + displayName);
+        btn.onclick = function () { showExtensionCode(displayName, codes); };
+      } else {
+        btn.title = 'No custom code';
+        btn.setAttribute('aria-label', 'No custom code for ' + displayName);
+        btn.disabled = true;
       }
+      return btn;
+    }
 
-      var columnsWrap = document.createElement('div');
-      columnsWrap.className = 'expanded-content-columns';
+    // One cell per table column, so each usage list sits under its own count.
+    function buildDetailRow(v, codes, displayName) {
+      var row = document.createElement('tr');
+      row.className = 'expandable-row';
+
+      function addCell(colSpan) {
+        var td = document.createElement('td');
+        td.colSpan = colSpan;
+        row.appendChild(td);
+        return td;
+      }
 
       function addSection(title, iconClass, items) {
         var section = document.createElement('div');
-        section.className = 'expanded-section expanded-section-column';
+        section.className = 'expanded-section';
         var h = document.createElement('h4');
         var icon = document.createElement('i');
         icon.className = 'section-icon fas ' + iconClass;
@@ -256,59 +285,46 @@
         section.appendChild(h);
         var ul = document.createElement('ul');
         ul.className = 'expanded-detail-list';
-        if (items.length === 0) {
+        if (items.length > 10) ul.classList.add('expanded-detail-list-scroll');
+        (items.length ? items : ['None']).forEach(function (text) {
           var li = document.createElement('li');
-          var ic = document.createElement('i');
-          ic.className = 'item-icon fas fa-circle';
-          li.appendChild(ic);
-          li.appendChild(document.createTextNode('None'));
+          li.textContent = text;
           ul.appendChild(li);
-        } else {
-          if (items.length > 10) {
-            ul.style.maxHeight = '264px';
-            ul.style.overflowY = 'auto';
-            ul.style.border = '1px solid #e3e6f0';
-            ul.style.borderRadius = '4px';
-            ul.style.paddingRight = '4px';
-          }
-          items.forEach(function (text) {
-            var li = document.createElement('li');
-            var ic = document.createElement('i');
-            ic.className = 'item-icon fas fa-circle';
-            li.appendChild(ic);
-            li.appendChild(document.createTextNode(text));
-            ul.appendChild(li);
-          });
-        }
+        });
         section.appendChild(ul);
-        columnsWrap.appendChild(section);
+        addCell(1).appendChild(section);
       }
 
-      // Derive per-category lists from the per-rule data
-      var eventTypes = [];
+      var eventTotal = 0;
+      var eventCounts = new Map();
       var actionRules = [];
       var conditionRules = [];
-      ruleNames.forEach(function (ruleName) {
-        var r = v[ruleName];
-        if (!r || typeof r !== 'object') return;
-        if (Array.isArray(r.events)) {
-          r.events.forEach(function (et) {
-            if (et && eventTypes.indexOf(et) === -1) eventTypes.push(et);
-          });
-        }
-        if (r.rule) actionRules.push(ruleName);
-        if (r.conditions) conditionRules.push(ruleName);
+      Object.keys(v).forEach(function (ruleName) {
+        var usage = v[ruleName];
+        if (ruleName === 'dataelement' || !usage || typeof usage !== 'object') return;
+        (usage.events || []).forEach(function (type) {
+          eventTotal++;
+          eventCounts.set(type, (eventCounts.get(type) || 0) + 1);
+        });
+        if (usage.rule) actionRules.push(ruleName);
+        if (usage.conditions) conditionRules.push(ruleName);
       });
+      var eventTypes = Array.from(eventCounts, function (entry) {
+        return entry[1] > 1 ? entry[0] + ' \u00d7 ' + entry[1] : entry[0];
+      });
+      var deList = Array.isArray(v.dataelement) ? v.dataelement : [];
 
-      addSection('Events (' + eventTypes.length + ')', 'fa-bolt', eventTypes);
+      addCell(2); // ID #, Extension Name
       addSection('Actions (' + actionRules.length + ')', 'fa-cogs', actionRules);
+      addSection('Events (' + eventTotal + ')', 'fa-bolt', eventTypes);
       addSection('Conditions (' + conditionRules.length + ')', 'fa-filter', conditionRules);
       addSection('Data Elements (' + deList.length + ')', 'fa-database', deList.map(function (item) {
-        return item.name || item.path || '—';
+        return item.name || item.path || '\u2014';
       }));
-
-      wrap.appendChild(columnsWrap);
-      return wrap;
+      var codeCell = addCell(1);
+      if (codes.length) codeCell.appendChild(makeCodeButton('ext-detail-code-btn', codes, displayName));
+      addCell(1); // Size
+      return row;
     }
 
     var tbody = document.createElement('tbody');
@@ -387,6 +403,12 @@
       tr.appendChild(makeIconCell(conditions, 'fa-filter', 'Used in rule conditions'));
       tr.appendChild(makeIconCell(deCount, 'fa-database', 'Used in data elements'));
 
+      var codes = findExtensionCode(ext && ext.settings);
+      var tdCode = document.createElement('td');
+      tdCode.setAttribute('data-sort-value', String(codes.length));
+      tdCode.appendChild(makeCodeButton('ext-code-btn', codes, displayName));
+      tr.appendChild(tdCode);
+
       var tdSize = document.createElement('td');
       tdSize.className = 'ext-size-cell';
       tdSize.textContent = sizeKb.toFixed(2);
@@ -395,13 +417,7 @@
 
       tbody.appendChild(tr);
 
-      var expandTd = document.createElement('td');
-      expandTd.colSpan = 7;
-      expandTd.appendChild(buildExpandableContent(key, v));
-      var expandTr = document.createElement('tr');
-      expandTr.className = 'expandable-row';
-      expandTr.appendChild(expandTd);
-      tbody.appendChild(expandTr);
+      tbody.appendChild(buildDetailRow(v, codes, displayName));
     });
     table.appendChild(tbody);
   }
@@ -588,6 +604,42 @@
     body.appendChild(title);
     buildFn(body);
     overlay.style.display = 'block';
+  }
+
+  function showExtensionCode(displayName, codes) {
+    openExtModal('Custom code: ' + displayName, function (body) {
+      codes.forEach(function (item) {
+        var section = extCdmSection(body, item.label, 'fa-code');
+        section.firstChild.style.textTransform = 'none';
+        var copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'btn btn-sm btn-secondary';
+        copyBtn.style.marginLeft = 'auto';
+        copyBtn.textContent = 'Copy';
+        section.firstChild.appendChild(copyBtn);
+        var pre = document.createElement('pre');
+        pre.style.cssText = 'background:#11111b;border-radius:6px;padding:12px;font-size:12px;overflow:auto;max-height:60vh;color:#a6e3a1;margin:0;';
+        pre.textContent = item.code;
+        section.appendChild(pre);
+        copyBtn.onclick = function () {
+          navigator.clipboard.writeText(pre.textContent).then(function () {
+            copyBtn.textContent = 'Copied';
+          }, function () {
+            copyBtn.textContent = 'Copy failed';
+          });
+        };
+        if (typeof prettier === 'undefined' || typeof prettierPlugins === 'undefined') return;
+        // An anonymous function is only valid JavaScript inside parentheses.
+        var isAnonymous = /^\s*(async\s+)?function\s*\(/.test(item.code);
+        prettier.format(isAnonymous ? '(' + item.code + ')' : item.code, {
+          parser: 'babel', plugins: [prettierPlugins.babel, prettierPlugins.estree],
+          printWidth: 80, tabWidth: 2, singleQuote: true, semi: true
+        }).then(function (formatted) {
+          formatted = formatted.trim();
+          pre.textContent = isAnonymous ? formatted.replace(/^\(/, '').replace(/\);?$/, '') : formatted;
+        }).catch(function () { /* not valid JavaScript: the original stays visible */ });
+      });
+    });
   }
 
   function extCdmSection(parent, label, iconClass) {

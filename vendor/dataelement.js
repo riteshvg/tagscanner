@@ -921,20 +921,16 @@ if (de_details_node) {
         ul.style.overflowY = 'auto';
         ul.style.border = '1px solid #e3e6f0';
         ul.style.borderRadius = '4px';
-        ul.style.paddingRight = '4px';
+        ul.style.padding = '0 8px';
       }
       if (items.length === 0) {
         var li = document.createElement('li');
-        li.appendChild(document.createElement('i')).className = 'item-icon fas fa-chevron-right';
         li.appendChild(document.createTextNode('None'));
         ul.appendChild(li);
       } else {
         items.forEach(function (item) {
           var li = document.createElement('li');
           if (isDeepScanItem(item)) li.classList.add('de-detail-item-deep-scan');
-          var itemIcon = document.createElement('i');
-          itemIcon.className = 'item-icon fas fa-chevron-right';
-          li.appendChild(itemIcon);
           if (options && options.onRuleClick) {
             var btn = document.createElement('button');
             btn.type = 'button';
